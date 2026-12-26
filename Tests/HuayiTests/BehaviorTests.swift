@@ -55,9 +55,26 @@ import AppKit
     #expect(throws: TranslationError.self) { try Router.parse(Data(valid.replacingOccurrences(of: "stop", with: "length").utf8), status: 200) }
 }
 
+@Test func sentenceSelectionInTrailingWhitespace() {
+    let bounds = CGRect(x: 519, y: 540, width: 421, height: 22)
+    let start = CGPoint(x: 519, y: 550)
+    let end = CGPoint(x: 940, y: 550)
+    let whitespace = CGPoint(x: 1132, y: 550)
+    #expect(SelectionReader.matches(bounds, at: end, dragStart: nil))
+    #expect(SelectionReader.matches(bounds, at: CGPoint(x: 972, y: 550), dragStart: start))
+    #expect(SelectionReader.matches(bounds, at: whitespace, dragStart: start))
+    #expect(SelectionReader.matches(bounds, at: CGPoint(x: 438, y: 550), dragStart: end))
+    #expect(!SelectionReader.matches(bounds, at: whitespace, dragStart: nil))
+    #expect(!SelectionReader.matches(bounds, at: whitespace, dragStart: CGPoint(x: 1072, y: 550)))
+    #expect(!SelectionReader.matches(bounds, at: whitespace, dragStart: CGPoint(x: 956, y: 550)))
+    #expect(!SelectionReader.matches(bounds, at: CGPoint(x: 438, y: 550), dragStart: CGPoint(x: 500, y: 550)))
+    #expect(!SelectionReader.matches(bounds, at: CGPoint(x: 1132, y: 704), dragStart: start))
+}
+
 @Test func placementOnExternalDisplay() {
     let screen = CGRect(x: -1440, y: 128, width: 1440, height: 900)
     for anchor in [CGPoint(x: -1432, y: 975), CGPoint(x: -10, y: 152), CGPoint(x: -980, y: 620)] {
+        #expect(Placement.flip(Placement.flip(anchor, desktopTop: 930), desktopTop: 930) == anchor)
         let rect = CGRect(origin: anchor, size: CGSize(width: 32, height: 19))
         let frame = Placement.frame(size: CGSize(width: 231, height: 100), selection: rect, pointer: anchor, screen: screen)
         #expect(screen.contains(frame))

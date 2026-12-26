@@ -70,19 +70,22 @@ final class Coordinator {
     }
 
     private func handle(_ event: NSEvent) {
-        let pointer = NSEvent.mouseLocation
-        if event.type != .leftMouseUp {
+        guard event.type == .leftMouseDown || event.type == .leftMouseUp else { cancel(); return }
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        let point = event.cgEvent?.location ?? Placement.flip(NSEvent.mouseLocation, desktopTop: top)
+        if event.type == .leftMouseDown {
             cancel()
-            if event.type == .leftMouseDown { down = pointer }
+            down = point
             return
         }
         let origin = down
         down = nil
         let manual = event.modifierFlags.contains(.option)
-        let isDrag = origin.map { hypot(pointer.x-$0.x, pointer.y-$0.y) >= 3 } ?? false
+        let isDrag = origin.map { hypot(point.x-$0.x, point.y-$0.y) >= 3 } ?? false
         guard isDrag || event.clickCount >= 2,
               let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier,
               prefs.permits(id, manual: manual) else { return }
+        let pointer = Placement.flip(point, desktopTop: top)
         guard Access.allowed(id) else {
             log.debug("selection: target not authorized")
             if manual { message("请在系统设置中允许划译访问此应用", at: pointer) }
@@ -91,15 +94,14 @@ final class Coordinator {
         log.debug("selection: reading")
         let pid = app.processIdentifier
         let copied = NSPasteboard.general.changeCount
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        let point = CGPoint(x: pointer.x, y: top - pointer.y)
         guard let display = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else { return }
         let screen = Placement.flip(display.frame, desktopTop: top)
         let deadline = ContinuousClock.now + .milliseconds(manual ? 45 : 145)
         attempt = Task {
             try? await Task.sleep(for: .milliseconds(25))
             guard !Task.isCancelled,
-                  let capture = await reader.read(pid: pid, point: point, manual: manual, screen: screen) else {
+                  let capture = await reader.read(pid: pid, point: point, dragStart: isDrag ? origin : nil,
+                                                  manual: manual, screen: screen) else {
                 if !Task.isCancelled { log.debug("selection: no text") }
                 if manual && !Task.isCancelled { message("没有读到可用选区", at: pointer) }
                 return

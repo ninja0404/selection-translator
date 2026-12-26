@@ -86,7 +86,15 @@ actor SelectionReader {
     private var trackedMarker: AXTextMarkerRange?
     private var trackedText: String?
 
-    func read(pid: pid_t, point: CGPoint, manual: Bool, screen: CGRect) async -> Capture? {
+    static func matches(_ bounds: CGRect, at point: CGPoint, dragStart: CGPoint?) -> Bool {
+        let nearby = bounds.insetBy(dx: -32, dy: -24)
+        if nearby.contains(point) { return true }
+        guard let dragStart, nearby.contains(dragStart),
+              (nearby.minY..<nearby.maxY).contains(point.y) else { return false }
+        return point.x < bounds.minX ? dragStart.x >= bounds.minX : dragStart.x <= bounds.maxX
+    }
+
+    func read(pid: pid_t, point: CGPoint, dragStart: CGPoint? = nil, manual: Bool, screen: CGRect) async -> Capture? {
         reset()
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.12)
@@ -133,7 +141,7 @@ actor SelectionReader {
             guard text.utf16.count <= 1800, !TextPolicy.isSensitive(text) else { return nil }
             if let best, best.passage.selection != Passage(text).selection { continue }
             let rect = mark.flatMap { node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, $0) } ?? range.flatMap(node.bounds)
-            if let rect, !rect.insetBy(dx: -32, dy: -24).contains(point) { continue }
+            if let rect, !Self.matches(rect, at: point, dragStart: dragStart) { continue }
             let frame = node.element(kAXWindowAttribute)?.rect("AXFrame")
             let viewport = frame.map { screen.intersection($0) } ?? screen
             var passage = Passage(text)

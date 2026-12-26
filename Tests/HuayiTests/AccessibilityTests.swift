@@ -30,6 +30,11 @@ import AppKit
         #expect(capture?.passage.after.contains("sail") == true)
         let anchor = try #require(capture?.bounds)
         #expect(await reader.unchanged())
+        let whitespace = CGPoint(x: anchor.maxX + 120, y: anchor.midY)
+        let drag = await reader.read(pid: process.processIdentifier, point: whitespace, dragStart: point, manual: false, screen: frame)
+        #expect(drag?.passage == capture?.passage, "Trailing whitespace in \(mode)")
+        #expect(drag?.bounds == anchor)
+        #expect(await reader.unchanged())
         if Weights.installed, let capture {
             let clipboard = NSPasteboard.general.changeCount
             let rect = Placement.flip(anchor, desktopTop: frame.maxY)

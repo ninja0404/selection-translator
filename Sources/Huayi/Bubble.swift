@@ -1,6 +1,10 @@
 import SwiftUI
 
 enum Placement {
+    static func flip(_ point: CGPoint, desktopTop: CGFloat) -> CGPoint {
+        CGPoint(x: point.x, y: desktopTop - point.y)
+    }
+
     static func flip(_ rect: CGRect, desktopTop: CGFloat) -> CGRect {
         CGRect(x: rect.minX, y: desktopTop - rect.maxY, width: rect.width, height: rect.height)
     }
