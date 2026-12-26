@@ -2,13 +2,14 @@ import AppKit
 import WebKit
 
 @MainActor final class Fixture: NSObject, NSApplicationDelegate, WKNavigationDelegate {
+    let mode = CommandLine.arguments.dropFirst().first ?? "native"
     let window = NSWindow(contentRect: CGRect(x: 180, y: 200, width: 540, height: 180),
                           styleMask: [.titled], backing: .buffered, defer: false)
     let source = "The ship is waiting for clearance to dock.\nThe port is open.\nWe can sail."
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         window.title = "划译 · 取词测试"
-        if CommandLine.arguments.contains("web") || CommandLine.arguments.contains("delayedWeb") {
+        if mode == "web" || mode.hasSuffix("Web") {
             let view = WKWebView(frame: window.contentView!.bounds)
             view.navigationDelegate = self
             window.contentView = view
@@ -29,7 +30,7 @@ import WebKit
             window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(view)
             let range = (source as NSString).range(of: "port")
-            if CommandLine.arguments.contains("delayed") {
+            if mode == "delayed" {
                 view.setSelectedRange(NSRange(location: range.location, length: 0))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
                     view.setSelectedRange(range)
@@ -43,10 +44,14 @@ import WebKit
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        let delay = CommandLine.arguments.contains("delayedWeb") ? 90 : 0
+        let delay = mode == "lateWeb" ? 240 : 90
         webView.evaluateJavaScript("""
             const word = document.getElementById("word");
-            setTimeout(() => window.getSelection().selectAllChildren(word), \(delay));
+            const selection = window.getSelection();
+            if (\(mode == "partialWeb")) selection.setBaseAndExtent(word.firstChild, 0, word.firstChild, 2);
+            if (\(mode == "web" || mode == "clearedWeb")) selection.selectAllChildren(word);
+            if (\(mode == "clearedWeb")) setTimeout(() => selection.removeAllRanges(), \(delay));
+            else if (\(mode != "web")) setTimeout(() => selection.selectAllChildren(word), \(delay));
             const rect = word.getBoundingClientRect();
             [rect.x,rect.y,rect.width,rect.height];
             """) { values, _ in

@@ -71,6 +71,22 @@ import AppKit
     #expect(!SelectionReader.matches(bounds, at: CGPoint(x: 1132, y: 704), dragStart: start))
 }
 
+@Test func dragAcrossListWhitespace() {
+    let row = CGRect(x: 733, y: 691, width: 251, height: 18)
+    let start = CGPoint(x: 733, y: 701)
+    let diagonal = CGPoint(x: 1060, y: 743)
+    let left = CGPoint(x: 692, y: 701)
+    let right = CGPoint(x: 1100, y: 701)
+    #expect(SelectionReader.matches(row, at: diagonal, dragStart: start))
+    #expect(SelectionReader.matches(row, at: left, dragStart: right))
+    #expect(SelectionReader.matches(row, at: right, dragStart: left))
+    #expect(!SelectionReader.matches(row, at: diagonal, dragStart: nil))
+    #expect(!SelectionReader.matches(row.offsetBy(dx: 0, dy: 124), at: diagonal, dragStart: start))
+    #expect(!SelectionReader.matches(row, at: right, dragStart: CGPoint(x: 1000, y: 700)))
+    #expect(!SelectionReader.matches(row, at: diagonal, dragStart: CGPoint(x: 900, y: 820)))
+    #expect(!SelectionReader.matches(row, at: CGPoint(x: 863, y: 905), dragStart: CGPoint(x: 858, y: 701)))
+}
+
 @Test func placementOnExternalDisplay() {
     let screen = CGRect(x: -1440, y: 128, width: 1440, height: 900)
     for anchor in [CGPoint(x: -1432, y: 975), CGPoint(x: -10, y: 152), CGPoint(x: -980, y: 620)] {

@@ -117,8 +117,7 @@ final class Coordinator {
                 if manual && !Task.isCancelled { message("没有读到可用选区", at: pointer) }
                 return
             }
-            try? await Task.sleep(until: deadline, clock: .continuous)
-            guard await isValid(pid, copied) else { return }
+            guard isCurrent(pid, copied) else { return }
             let rect = capture.bounds.map { Placement.flip($0, desktopTop: top) } ?? CGRect(origin: pointer, size: .zero)
             var passage = capture.passage
             guard TextPolicy.accepts(passage, manual: manual) else {

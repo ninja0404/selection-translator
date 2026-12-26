@@ -20,7 +20,9 @@ import AppKit
         (Passage("powered", before: "Higgsfield MCP ", after: " the generation of assets."), ["驱动", "驱动了", "支持", "赋能", "助力"]),
         (Passage("powered", before: "The battery ", after: " the car."), ["供电", "提供动力", "驱动"]),
         (Passage("powered", before: "The V8 engine ", after: " the entire interactive website."), ["驱动", "驱动了"]),
-        (Passage("drop me a line", before: "When you get to Tokyo, ", after: " so I know you arrived safely."), ["给我发消息", "给我发个消息", "给我写信"])
+        (Passage("drop me a line", before: "When you get to Tokyo, ", after: " so I know you arrived safely."), ["给我发消息", "给我发个消息", "给我写信"]),
+        (Passage("Claude Code changelog", before: "GETTING STARTED", after: "Copy page"), ["Claude Code 更新日志", "Claude Code 更新记录", "Claude Code 变更日志"]),
+        (Passage("Claude Code changelog", before: "GETTING STARTED"), ["Claude Code 更新日志", "Claude Code 更新记录", "Claude Code 变更日志"])
     ]
     for (sample, expected) in examples {
         let start = ContinuousClock.now

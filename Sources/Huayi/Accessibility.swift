@@ -84,6 +84,7 @@ private extension NSRange {
 
 actor SelectionReader {
     static let log = Logger(subsystem: "io.github.ninja0404.huayi", category: "Selection")
+    private static let probeTimeout: Float = 0.095
     private var tracked: AXUIElement?
     private var trackedRange: NSRange?
     private var trackedMarker: AXTextMarkerRange?
@@ -92,40 +93,79 @@ actor SelectionReader {
     static func matches(_ bounds: CGRect, at point: CGPoint, dragStart: CGPoint?) -> Bool {
         let nearby = bounds.insetBy(dx: -32, dy: -24)
         if nearby.contains(point) { return true }
-        guard let dragStart, nearby.contains(dragStart),
-              (nearby.minY..<nearby.maxY).contains(point.y) else { return false }
-        return point.x < bounds.minX ? dragStart.x >= bounds.minX : dragStart.x <= bounds.maxX
+        let rows = nearby.minY..<nearby.maxY
+        guard let start = dragStart, rows.contains(start.y) else { return false }
+        if rows.contains(point.y) {
+            return point.x < bounds.minX ? start.x >= bounds.minX : start.x <= bounds.maxX
+        }
+        // Chrome can snap a drag in the surrounding whitespace to the entire line.
+        let dx = point.x - start.x
+        let dy = point.y - start.y
+        guard abs(dx) > abs(dy) else { return false }
+        let fraction = (bounds.midX - start.x) / dx
+        return (0...1).contains(fraction) && rows.contains(start.y + fraction * dy)
+    }
+
+    private enum Reading {
+        case selected(Capture), outside, empty, unavailable
     }
 
     func read(pid: pid_t, point: CGPoint, dragStart: CGPoint? = nil, manual: Bool, screen: CGRect,
               retryAt: ContinuousClock.Instant? = nil) async -> Capture? {
-        guard !Task.isCancelled else { return nil }
-        reset()
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.12)
-        var focused = app.element(kAXFocusedUIElementAttribute)
+        func inspect() -> Reading? {
+            guard !Task.isCancelled else { return nil }
+            reset()
+            return scan(app, point: point, dragStart: dragStart, manual: manual, screen: screen)
+        }
+        guard var reading = inspect() else { return nil }
+        if let retryAt {
+            do { try await Task.sleep(until: retryAt, clock: .continuous) } catch { return nil }
+            if case .selected(let capture) = reading {
+                if await unchanged() { return capture }
+                Self.log.debug("selection: initial selection changed")
+            }
+            Self.log.debug("selection: checking again after settling")
+            guard let settled = inspect() else { return nil }
+            reading = settled
+        }
+        switch reading {
+        case .selected(let capture): return capture
+        case .outside: return nil
+        case .empty where retryAt == nil: return nil
+        case .unavailable, .empty:
+            Self.log.debug("selection: waiting for accessibility tree")
+            do { try await Task.sleep(for: .milliseconds(retryAt == nil ? 75 : 160)) } catch { return nil }
+            guard case .selected(let capture) = inspect() else { return nil }
+            return capture
+        }
+    }
+
+    private func scan(_ app: AXUIElement, point: CGPoint, dragStart: CGPoint?, manual: Bool, screen: CGRect) -> Reading? {
+        let focused = app.element(kAXFocusedUIElementAttribute)
         var hit: AXUIElement?
         let status = AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit)
-        // WebKit can initialize its accessibility tree lazily on the first hit test.
-        if retryAt == nil && hit == nil && (status == .notImplemented || status == .cannotComplete) {
-            try? await Task.sleep(for: .milliseconds(75))
-            guard !Task.isCancelled else { return nil }
-            focused = app.element(kAXFocusedUIElementAttribute)
-            AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit)
+        var anchor: AXUIElement?
+        if let dragStart {
+            AXUIElementCopyElementAtPosition(app, Float(dragStart.x), Float(dragStart.y), &anchor)
         }
         var nodes = [AXUIElement]()
         var pages = [AXUIElement]()
-        for start in [hit, focused].compactMap({ $0 }) {
+        for start in [hit, anchor, focused].compactMap({ $0 }) {
             var current: AXUIElement? = start
-            for _ in 0..<9 {
+            for _ in 0..<24 {
                 guard let node = current, !Task.isCancelled else { break }
                 if nodes.contains(where: { CFEqual($0, node) }) { break }
-                AXUIElementSetMessagingTimeout(node, 0.095)
+                AXUIElementSetMessagingTimeout(node, Self.probeTimeout)
                 let role = node.value(kAXRoleAttribute) as? String
                 if role == kAXWindowRole || role == kAXApplicationRole { break }
                 if node.value(kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole ||
-                    node.value("AXProtectedContent") as? Bool == true { return nil }
-                if !manual && (role == kAXTextFieldRole || role == kAXComboBoxRole) { return nil }
+                    node.value("AXProtectedContent") as? Bool == true ||
+                    (!manual && (role == kAXTextFieldRole || role == kAXComboBoxRole)) {
+                    Self.log.debug("selection: excluded field")
+                    return nil
+                }
                 if role == "AXWebArea" { pages.append(node) }
                 nodes.append(node)
                 current = node.element(kAXParentAttribute)
@@ -138,15 +178,32 @@ actor SelectionReader {
         for node in ordered {
             if Task.isCancelled { return nil }
             let range = node.range(kAXSelectedTextRangeAttribute)
-            if let range, range.length > 1800 { return nil }
-            if let ranges = node.value(kAXSelectedTextRangesAttribute) as? [Any], ranges.count > 1 { return nil }
+            if let range, range.length > 1800 {
+                Self.log.debug("selection: range too long")
+                return nil
+            }
+            if let ranges = node.value(kAXSelectedTextRangesAttribute) as? [Any], ranges.count > 1 {
+                Self.log.debug("selection: multiple ranges")
+                return nil
+            }
             let mark = node.markerRange(kAXSelectedTextMarkerRangeAttribute)
             let raw = (node.value(kAXSelectedTextAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 }
             let text = raw ?? range.flatMap { node.string(in: $0) } ?? mark.flatMap { node.value(kAXStringForTextMarkerRangeParameterizedAttribute, $0) as? String }
             guard let text, !text.isEmpty else { continue }
-            guard text.utf16.count <= 1800, !TextPolicy.isSensitive(text) else { return nil }
+            guard text.utf16.count <= 1800, !TextPolicy.isSensitive(text) else {
+                Self.log.debug("selection: text excluded")
+                return nil
+            }
             if let best, best.passage.selection != Passage(text).selection { continue }
-            let rect = mark.flatMap { node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, $0) } ?? range.flatMap(node.bounds)
+            var rect = mark.flatMap { node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, $0) } ?? range.flatMap(node.bounds)
+            // Chromium sometimes returns the entire document as a text marker's bounds.
+            if let bounds = rect, bounds.height > screen.height, mark != nil {
+                guard let line = visibleLine(text, in: [hit, anchor], viewport: screen) else {
+                    outside = true
+                    continue
+                }
+                rect = line.bounds
+            }
             if let rect, !Self.matches(rect, at: point, dragStart: dragStart) {
                 outside = true
                 continue
@@ -160,12 +217,8 @@ actor SelectionReader {
             if !passage.hasContext, let range, range.length > 0 {
                 passage = rangedPassage(node, text, range, viewport)
             }
-            if !passage.hasContext, let leaf = hit,
-               leaf.value(kAXRoleAttribute) as? String == kAXStaticTextRole,
-               let box = leaf.rect("AXFrame"), viewport.contains(box),
-               let line = leaf.value(kAXValueAttribute) as? String, line.utf16.count <= 2400,
-               let exact = Passage(unique: text, in: line) {
-                passage = exact
+            if !passage.hasContext, let line = visibleLine(text, in: [hit, anchor], viewport: viewport) {
+                passage = line.passage
             }
             if let best, !passage.hasContext && (best.bounds != nil || rect == nil) { continue }
             tracked = node
@@ -175,24 +228,45 @@ actor SelectionReader {
             best = Capture(passage: passage, bounds: rect ?? best?.bounds)
             if passage.hasContext || pages.isEmpty { break }
         }
-        if let best { return best }
+        if let best { return .selected(best) }
         guard !Task.isCancelled else { return nil }
-        if outside { Self.log.debug("selection: bounds outside gesture") }
-        else if nodes.isEmpty { Self.log.debug("selection: no accessible element") }
+        if outside {
+            Self.log.debug("selection: bounds outside gesture")
+            return .outside
+        }
+        if nodes.isEmpty { Self.log.debug("selection: no accessible element") }
         else { Self.log.debug("selection: empty range") }
-        guard let retryAt else { return nil }
-        Self.log.debug("selection: checking again after settling")
-        try? await Task.sleep(until: retryAt, clock: .continuous)
-        guard !Task.isCancelled else { return nil }
-        return await read(pid: pid, point: point, dragStart: dragStart, manual: manual, screen: screen)
+        return hit == nil && (status == .notImplemented || status == .cannotComplete) ? .unavailable : .empty
     }
 
-    func unchanged() -> Bool {
-        guard let node = tracked else { return false }
-        if let trackedRange, node.range(kAXSelectedTextRangeAttribute) != trackedRange { return false }
-        if let trackedText { return node.value(kAXSelectedTextAttribute) as? String == trackedText }
+    func unchanged() async -> Bool {
+        guard let node = tracked, !Task.isCancelled else { return false }
+        if let matches = compareSelection(on: node) { return matches }
+        for attempt in 1...2 {
+            if attempt == 2 {
+                do { try await Task.sleep(for: .milliseconds(220)) } catch { return false }
+            }
+            guard !Task.isCancelled, tracked === node else { return false }
+            Self.log.debug("selection: validation unavailable, checking again")
+            AXUIElementSetMessagingTimeout(node, 0.4)
+            defer { AXUIElementSetMessagingTimeout(node, Self.probeTimeout) }
+            if let matches = compareSelection(on: node) { return matches }
+        }
+        Self.log.debug("selection: validation still unavailable")
+        return false
+    }
+
+    private func compareSelection(on node: AXUIElement) -> Bool? {
+        if let trackedRange {
+            guard let current = node.range(kAXSelectedTextRangeAttribute) else { return nil }
+            if current != trackedRange { return false }
+        }
+        if let trackedText {
+            guard let current = node.value(kAXSelectedTextAttribute) as? String else { return nil }
+            return current == trackedText
+        }
         if let trackedMarker {
-            guard let current = node.markerRange(kAXSelectedTextMarkerRangeAttribute) else { return false }
+            guard let current = node.markerRange(kAXSelectedTextMarkerRangeAttribute) else { return nil }
             return CFEqual(current, trackedMarker)
         }
         return trackedRange != nil
@@ -203,6 +277,17 @@ actor SelectionReader {
         trackedRange = nil
         trackedText = nil
         trackedMarker = nil
+    }
+
+    private func visibleLine(_ text: String, in endpoints: [AXUIElement?], viewport: CGRect) -> Capture? {
+        for case let leaf? in endpoints {
+            guard leaf.value(kAXRoleAttribute) as? String == kAXStaticTextRole,
+                  let box = leaf.rect("AXFrame"), viewport.contains(box),
+                  let line = leaf.value(kAXValueAttribute) as? String, line.utf16.count <= 2400,
+                  let passage = Passage(unique: text, in: line) else { continue }
+            return Capture(passage: passage, bounds: box)
+        }
+        return nil
     }
 
     private func rangedPassage(_ node: AXUIElement, _ text: String, _ range: NSRange, _ viewport: CGRect) -> Passage {

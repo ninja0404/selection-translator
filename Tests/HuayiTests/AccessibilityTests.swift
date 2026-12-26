@@ -12,7 +12,7 @@ import AppKit
     let bubble = Bubble()
     let frame = NSScreen.screens[0].frame
     let benchmark = ProcessInfo.processInfo.environment["HUAYI_BENCHMARK"] == "1"
-    for mode in ["native", "web", "delayed", "delayedWeb"] {
+    for mode in ["native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb"] {
         let process = Process()
         let output = Pipe()
         process.standardOutput = output
@@ -23,11 +23,16 @@ import AppKit
         let data = output.fileHandleForReading.readDataToEndOfFile()
         let point = try JSONDecoder().decode(CGPoint.self, from: data)
         let reader = SelectionReader()
-        let delayed = mode.hasPrefix("delayed")
+        let delayed = mode != "native" && mode != "web"
         let deadline = ContinuousClock.now + .milliseconds(145)
         try await Task.sleep(for: .milliseconds(delayed ? 25 : 250))
         let capture = await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame,
                                         retryAt: delayed ? deadline : nil)
+        if mode == "clearedWeb" {
+            #expect(capture == nil)
+            #expect(await !reader.unchanged())
+            continue
+        }
         #expect(capture?.passage.selection == "port")
         #expect(capture?.passage.before.contains("ship") == true)
         #expect(capture?.passage.after.contains("sail") == true)
@@ -39,6 +44,15 @@ import AppKit
         #expect(drag?.bounds == anchor)
         #expect(await reader.unchanged())
         if mode == "native" {
+            try #require(process.suspend())
+            let resume = Task {
+                try? await Task.sleep(for: .milliseconds(640))
+                return process.resume()
+            }
+            let stillSelected = await reader.unchanged()
+            #expect(await resume.value)
+            #expect(stillSelected)
+            #expect(await reader.unchanged())
             let obsolete = Task {
                 await reader.read(pid: process.processIdentifier, point: whitespace, manual: false,
                                   screen: frame, retryAt: .now + .milliseconds(200))
