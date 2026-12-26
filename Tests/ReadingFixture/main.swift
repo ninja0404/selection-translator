@@ -8,7 +8,7 @@ import WebKit
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         window.title = "划译 · 取词测试"
-        if CommandLine.arguments.contains("web") {
+        if CommandLine.arguments.contains("web") || CommandLine.arguments.contains("delayedWeb") {
             let view = WKWebView(frame: window.contentView!.bounds)
             view.navigationDelegate = self
             window.contentView = view
@@ -29,16 +29,24 @@ import WebKit
             window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(view)
             let range = (source as NSString).range(of: "port")
-            view.setSelectedRange(range)
+            if CommandLine.arguments.contains("delayed") {
+                view.setSelectedRange(NSRange(location: range.location, length: 0))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+                    view.setSelectedRange(range)
+                }
+            } else {
+                view.setSelectedRange(range)
+            }
             ready(view.firstRect(forCharacterRange: range, actualRange: nil))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { exit(1) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let delay = CommandLine.arguments.contains("delayedWeb") ? 90 : 0
         webView.evaluateJavaScript("""
             const word = document.getElementById("word");
-            window.getSelection().selectAllChildren(word);
+            setTimeout(() => window.getSelection().selectAllChildren(word), \(delay));
             const rect = word.getBoundingClientRect();
             [rect.x,rect.y,rect.width,rect.height];
             """) { values, _ in

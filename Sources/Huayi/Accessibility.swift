@@ -1,5 +1,6 @@
 @preconcurrency import ApplicationServices
 import AppKit
+import OSLog
 
 struct Capture: Sendable {
     let passage: Passage
@@ -64,8 +65,9 @@ private extension AXUIElement {
     }
 
     func string(in range: NSRange) -> String? {
-        if range.length == 0 { return "" }
-        return value(kAXStringForRangeParameterizedAttribute, range.ax) as? String
+        guard range.length > 0, let text = value(kAXStringForRangeParameterizedAttribute, range.ax) as? String,
+              !text.isEmpty else { return nil }
+        return text
     }
 
     func bounds(_ range: NSRange) -> CGRect? {
@@ -81,6 +83,7 @@ private extension NSRange {
 }
 
 actor SelectionReader {
+    static let log = Logger(subsystem: "io.github.ninja0404.huayi", category: "Selection")
     private var tracked: AXUIElement?
     private var trackedRange: NSRange?
     private var trackedMarker: AXTextMarkerRange?
@@ -94,7 +97,9 @@ actor SelectionReader {
         return point.x < bounds.minX ? dragStart.x >= bounds.minX : dragStart.x <= bounds.maxX
     }
 
-    func read(pid: pid_t, point: CGPoint, dragStart: CGPoint? = nil, manual: Bool, screen: CGRect) async -> Capture? {
+    func read(pid: pid_t, point: CGPoint, dragStart: CGPoint? = nil, manual: Bool, screen: CGRect,
+              retryAt: ContinuousClock.Instant? = nil) async -> Capture? {
+        guard !Task.isCancelled else { return nil }
         reset()
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.12)
@@ -102,7 +107,7 @@ actor SelectionReader {
         var hit: AXUIElement?
         let status = AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit)
         // WebKit can initialize its accessibility tree lazily on the first hit test.
-        if hit == nil && (status == .notImplemented || status == .cannotComplete) {
+        if retryAt == nil && hit == nil && (status == .notImplemented || status == .cannotComplete) {
             try? await Task.sleep(for: .milliseconds(75))
             guard !Task.isCancelled else { return nil }
             focused = app.element(kAXFocusedUIElementAttribute)
@@ -129,6 +134,7 @@ actor SelectionReader {
 
         let ordered = pages + nodes.filter { node in !pages.contains(where: { CFEqual($0, node) }) }
         var best: Capture?
+        var outside = false
         for node in ordered {
             if Task.isCancelled { return nil }
             let range = node.range(kAXSelectedTextRangeAttribute)
@@ -141,7 +147,10 @@ actor SelectionReader {
             guard text.utf16.count <= 1800, !TextPolicy.isSensitive(text) else { return nil }
             if let best, best.passage.selection != Passage(text).selection { continue }
             let rect = mark.flatMap { node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, $0) } ?? range.flatMap(node.bounds)
-            if let rect, !Self.matches(rect, at: point, dragStart: dragStart) { continue }
+            if let rect, !Self.matches(rect, at: point, dragStart: dragStart) {
+                outside = true
+                continue
+            }
             let frame = node.element(kAXWindowAttribute)?.rect("AXFrame")
             let viewport = frame.map { screen.intersection($0) } ?? screen
             var passage = Passage(text)
@@ -166,7 +175,16 @@ actor SelectionReader {
             best = Capture(passage: passage, bounds: rect ?? best?.bounds)
             if passage.hasContext || pages.isEmpty { break }
         }
-        return best
+        if let best { return best }
+        guard !Task.isCancelled else { return nil }
+        if outside { Self.log.debug("selection: bounds outside gesture") }
+        else if nodes.isEmpty { Self.log.debug("selection: no accessible element") }
+        else { Self.log.debug("selection: empty range") }
+        guard let retryAt else { return nil }
+        Self.log.debug("selection: checking again after settling")
+        try? await Task.sleep(until: retryAt, clock: .continuous)
+        guard !Task.isCancelled else { return nil }
+        return await read(pid: pid, point: point, dragStart: dragStart, manual: manual, screen: screen)
     }
 
     func unchanged() -> Bool {

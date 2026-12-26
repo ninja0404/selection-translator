@@ -7,7 +7,7 @@ final class Coordinator {
     let bubble = Bubble()
     let engine = LocalTranslator()
     private let reader = SelectionReader()
-    private let log = Logger(subsystem: "io.github.ninja0404.huayi", category: "Selection")
+    private let log = SelectionReader.log
     private var monitor: Any?
     private var localMonitor: Any?
     private var down: CGPoint?
@@ -20,7 +20,7 @@ final class Coordinator {
     init(_ prefs: Preferences) { self.prefs = prefs }
 
     func start() {
-        let events: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        let events: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .otherMouseDown, .scrollWheel]
         monitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
             self?.handle(event)
         }
@@ -70,10 +70,21 @@ final class Coordinator {
     }
 
     private func handle(_ event: NSEvent) {
-        guard event.type == .leftMouseDown || event.type == .leftMouseUp else { cancel(); return }
+        switch event.type {
+        case .scrollWheel:
+            guard down == nil, event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 else { return }
+            if attempt != nil { log.debug("selection: scrolled") }
+            cancel()
+            return
+        case .leftMouseDragged:
+            guard down == nil else { return }
+            log.debug("selection: drag without initial press")
+        case .leftMouseDown, .leftMouseUp: break
+        default: cancel(); return
+        }
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         let point = event.cgEvent?.location ?? Placement.flip(NSEvent.mouseLocation, desktopTop: top)
-        if event.type == .leftMouseDown {
+        if event.type != .leftMouseUp {
             cancel()
             down = point
             return
@@ -99,15 +110,15 @@ final class Coordinator {
         let deadline = ContinuousClock.now + .milliseconds(manual ? 45 : 145)
         attempt = Task {
             try? await Task.sleep(for: .milliseconds(25))
-            guard !Task.isCancelled,
-                  let capture = await reader.read(pid: pid, point: point, dragStart: isDrag ? origin : nil,
-                                                  manual: manual, screen: screen) else {
+            guard isCurrent(pid, copied) else { return }
+            guard let capture = await reader.read(pid: pid, point: point, dragStart: isDrag ? origin : nil,
+                                                  manual: manual, screen: screen, retryAt: deadline) else {
                 if !Task.isCancelled { log.debug("selection: no text") }
                 if manual && !Task.isCancelled { message("没有读到可用选区", at: pointer) }
                 return
             }
             try? await Task.sleep(until: deadline, clock: .continuous)
-            guard isCurrent(pid, copied), await reader.unchanged(), !Task.isCancelled else { return }
+            guard await isValid(pid, copied) else { return }
             let rect = capture.bounds.map { Placement.flip($0, desktopTop: top) } ?? CGRect(origin: pointer, size: .zero)
             var passage = capture.passage
             guard TextPolicy.accepts(passage, manual: manual) else {
@@ -124,14 +135,34 @@ final class Coordinator {
                     return
                 }
             }
-            guard isCurrent(pid, copied), TextPolicy.accepts(passage, manual: manual), await reader.unchanged(), !Task.isCancelled else { return }
+            guard TextPolicy.accepts(passage, manual: manual) else {
+                log.debug("selection: context filtered")
+                return
+            }
+            guard await isValid(pid, copied) else { return }
             await present(passage, rect: rect, pointer: pointer)
         }
     }
 
     private func isCurrent(_ pid: pid_t, _ change: Int) -> Bool {
-        !Task.isCancelled && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid &&
-            NSPasteboard.general.changeCount == change
+        guard !Task.isCancelled else { return false }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+            log.debug("selection: foreground changed")
+            return false
+        }
+        guard NSPasteboard.general.changeCount == change else {
+            log.debug("selection: clipboard changed")
+            return false
+        }
+        return true
+    }
+
+    private func isValid(_ pid: pid_t, _ change: Int) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        let valid = await reader.unchanged()
+        guard isCurrent(pid, change) else { return false }
+        if !valid { log.debug("selection: changed during validation") }
+        return valid
     }
 
     private func watch(_ pid: pid_t, copied: Int) {
@@ -139,9 +170,9 @@ final class Coordinator {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(220))
                 guard !Task.isCancelled, let self else { return }
-                let valid = await self.reader.unchanged()
+                let valid = await self.isValid(pid, copied)
                 if Task.isCancelled { return }
-                if !self.isCurrent(pid, copied) || !valid { self.cancel(); return }
+                if !valid { self.cancel(); return }
             }
         }
     }

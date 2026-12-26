@@ -12,7 +12,7 @@ import AppKit
     let bubble = Bubble()
     let frame = NSScreen.screens[0].frame
     let benchmark = ProcessInfo.processInfo.environment["HUAYI_BENCHMARK"] == "1"
-    for mode in ["native", "web"] {
+    for mode in ["native", "web", "delayed", "delayedWeb"] {
         let process = Process()
         let output = Pipe()
         process.standardOutput = output
@@ -23,8 +23,11 @@ import AppKit
         let data = output.fileHandleForReading.readDataToEndOfFile()
         let point = try JSONDecoder().decode(CGPoint.self, from: data)
         let reader = SelectionReader()
-        try await Task.sleep(for: .milliseconds(250))
-        let capture = await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame)
+        let delayed = mode.hasPrefix("delayed")
+        let deadline = ContinuousClock.now + .milliseconds(145)
+        try await Task.sleep(for: .milliseconds(delayed ? 25 : 250))
+        let capture = await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame,
+                                        retryAt: delayed ? deadline : nil)
         #expect(capture?.passage.selection == "port")
         #expect(capture?.passage.before.contains("ship") == true)
         #expect(capture?.passage.after.contains("sail") == true)
@@ -35,6 +38,18 @@ import AppKit
         #expect(drag?.passage == capture?.passage, "Trailing whitespace in \(mode)")
         #expect(drag?.bounds == anchor)
         #expect(await reader.unchanged())
+        if mode == "native" {
+            let obsolete = Task {
+                await reader.read(pid: process.processIdentifier, point: whitespace, manual: false,
+                                  screen: frame, retryAt: .now + .milliseconds(200))
+            }
+            try await Task.sleep(for: .milliseconds(40))
+            obsolete.cancel()
+            let latest = await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame)
+            #expect(await obsolete.value == nil)
+            #expect(latest?.passage == capture?.passage)
+            #expect(await reader.unchanged())
+        }
         if Weights.installed, let capture {
             let clipboard = NSPasteboard.general.changeCount
             let rect = Placement.flip(anchor, desktopTop: frame.maxY)
@@ -47,7 +62,7 @@ import AppKit
             #expect(await reader.unchanged())
             #expect(clipboard == NSPasteboard.general.changeCount)
             print("\(mode) · \(capture.passage.selection) → \(translation)")
-            if benchmark {
+            if benchmark && !delayed {
                 var samples = [Duration]()
                 for _ in 0..<20 {
                     let start = ContinuousClock.now
