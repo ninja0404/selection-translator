@@ -11,6 +11,7 @@ import AppKit
     let engine = LocalTranslator()
     let bubble = Bubble()
     let frame = NSScreen.screens[0].frame
+    let benchmark = ProcessInfo.processInfo.environment["HUAYI_BENCHMARK"] == "1"
     for mode in ["native", "web"] {
         let process = Process()
         let output = Pipe()
@@ -41,6 +42,22 @@ import AppKit
             #expect(await reader.unchanged())
             #expect(clipboard == NSPasteboard.general.changeCount)
             print("\(mode) · \(capture.passage.selection) → \(translation)")
+            if benchmark {
+                var samples = [Duration]()
+                for _ in 0..<20 {
+                    let start = ContinuousClock.now
+                    let current = await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame)
+                    let passage = try #require(current?.passage)
+                    #expect(passage == capture.passage)
+                    #expect(await reader.unchanged())
+                    let result = try await engine.translate(passage)
+                    #expect(result == translation)
+                    bubble.show(result, selection: rect, pointer: CGPoint(x: rect.midX, y: rect.midY))
+                    samples.append(start.duration(to: .now))
+                }
+                samples.sort()
+                print("\(mode) · 取词、推理及浮窗 · 20 次热运行 · P50 \(samples[9]) · P95 \(samples[18])")
+            }
         }
     }
 }
