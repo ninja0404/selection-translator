@@ -36,7 +36,7 @@ open dist/划译.app
 swift test --no-parallel
 ```
 
-打包脚本默认使用本机临时签名。长期使用时设置 `HUAYI_SIGN_IDENTITY` 为已获授权的 Apple Development 证书名称或指纹，后续更新沿用同一签名身份。建议在最终安装位置首次打开并授权，避免同时运行两份应用。本地开发包未经公证。
+打包脚本默认使用本机临时签名。长期使用时设置 `HUAYI_SIGN_IDENTITY` 为已获授权的 Apple Development 证书名称或指纹，或用 `git config --local huayi.signingIdentity "证书指纹"` 为当前工作区固定身份。脚本优先使用环境变量，其次使用本地 Git 配置。建议在最终安装位置首次打开并授权，避免同时运行两份应用。本地开发包未经公证。
 
 ```sh
 HUAYI_AX_TESTS=1 swift test -c release --no-parallel

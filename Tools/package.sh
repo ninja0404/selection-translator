@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-identity="${HUAYI_SIGN_IDENTITY:--}"
+identity="${HUAYI_SIGN_IDENTITY:-$(git config --local --get huayi.signingIdentity 2>/dev/null || true)}"
+identity="${identity:--}"
 if [[ "$identity" == "-" ]]; then
     echo "本地临时签名 · 重新构建后系统可能要求重新授权划词。" >&2
 fi
