@@ -1,0 +1,55 @@
+import Testing
+import AppKit
+@testable import Huayi
+
+@Test(.enabled(if: Weights.installed)) func localExamples() async throws {
+    let engine = LocalTranslator()
+    let examples: [(Passage, [String])] = [
+        (Passage("port", before: "The ship is waiting for clearance to dock.\nThe ", after: " is open."), ["港口"]),
+        (Passage("port", before: "The ", after: " is open.\nThe server is accepting TCP connections on 8080."), ["端口"]),
+        (Passage("落ちる", before: "このアプリは頻繁に", after: "。\nアップデートしてから起動できない。"), ["崩溃", "闪退"]),
+        (Passage("port", before: "The ship left ", after: " before the server opened port 443."), ["港口"]),
+        (Passage("port", before: "The ship left port before the server opened ", after: " 443."), ["端口"]),
+        (Passage("手紙", before: "彼から", after: "が届きました。"), ["信件","信","来信"]),
+        (Passage("bank", before: "We paddled the canoe to the river ", after: "."), ["河岸","岸","岸边"]),
+        (Passage("bank", before: "I need to deposit a check at the ", after: "."), ["银行"]),
+        (Passage("charge", before: "The phone battery is dead. It will not ", after: "."), ["充电"]),
+        (Passage("charge", before: "Will the restaurant ", after: " a service fee?"), ["收费", "收取"]),
+        (Passage("結構です", before: "袋をお付けしましょうか？\nいえ、", after: "。"), ["不用了", "不需要", "不必了"]),
+        (Passage("結構です", before: "この金額でよろしいですか？\nはい、これで", after: "。"), ["可以了", "可以", "没问题"]),
+        (Passage("drop me a line", before: "When you get to Tokyo, ", after: " so I know you arrived safely."), ["给我发消息", "给我发个消息", "给我写信"])
+    ]
+    for (sample, expected) in examples {
+        let start = ContinuousClock.now
+        let result = try await engine.translate(sample)
+        print("\(sample.selection) → \(result)  \(start.duration(to: .now))")
+        #expect(expected.contains(result))
+    }
+    await engine.unload()
+}
+
+@Test(.enabled(if: Weights.installed)) @MainActor func lastSelectionWins() async throws {
+    _ = NSApplication.shared
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let prefs = Preferences(defaults: defaults)
+    let controller = Coordinator(prefs)
+    defer { controller.cancel() }
+    prefs.engine = .local
+    let rect = CGRect(x: 250, y: 368, width: 30, height: 18)
+    for example in [Example.server, .harbor] {
+        controller.example(try #require(Passage(text: example.text, range: example.range)), rect: rect)
+        try await Task.sleep(for: .milliseconds(18))
+    }
+    let deadline = ContinuousClock.now + .seconds(15)
+    let panel = controller.bubble.panel
+    while panel.accessibilityLabel() != "港口" && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(35))
+    }
+    #expect(panel.isVisible && panel.accessibilityLabel() == "港口")
+    controller.example(try #require(Passage(text: Example.server.text, range: Example.server.range)), rect: rect)
+    controller.cancel()
+    try await Task.sleep(for: .milliseconds(380))
+    #expect(!panel.isVisible)
+}

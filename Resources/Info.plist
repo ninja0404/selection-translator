@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>io.github.ninja0404.huayi</string>
+    <key>CFBundleName</key><string>划译</string>
+    <key>CFBundleDisplayName</key><string>划译</string>
+    <key>CFBundleExecutable</key><string>Huayi</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>Huayi.icns</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>LSMinimumSystemVersion</key><string>26.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSAccessibilityUsageDescription</key><string>读取你在指定应用中选中的文字及相邻段落，在原文旁显示译文。</string>
+    <key>NSScreenCaptureUsageDescription</key><string>在本机识别选区附近或手动框选的文字，不上传截图。</string>
+</dict>
+</plist>

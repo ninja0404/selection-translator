@@ -1,0 +1,120 @@
+import Testing
+import AppKit
+@testable import Huayi
+
+@Test func paragraphBoundaries() throws {
+    let text = "Do not include me\n\n🧭 Read this.\nThe port is open.\nConnect to 8080.\nUnrelated."
+    let passage = try #require(Passage(text: text, range: (text as NSString).range(of: "port")))
+    #expect(passage.marked == "🧭 Read this.\nThe 【port】 is open.\nConnect to 8080.")
+    #expect(Passage(text: text, range: NSRange(location: 20, length: 0)) == nil)
+    #expect(Passage(text: text, range: NSRange(location: 200, length: 4)) == nil)
+    #expect(Passage("word", before: String(repeating: "x", count: 701)).before.count == 600)
+    let repeated = "The ship left port before the server opened port 443."
+    let second = try #require(Passage(text: repeated, range: (repeated as NSString).range(of: "port", options: .backwards)))
+    #expect(second.marked == "The ship left port before the server opened 【port】 443.")
+}
+
+@Test func filters() {
+    for text in ["", "12.35%", "你好世界", "今天是好天气", "https://example.com/test", "/tmp/app", "getServerPort", "MAX_LEVEL", "x@y.com"] {
+        #expect(!TextPolicy.accepts(Passage(text), manual: false), "\(text) should be ignored")
+    }
+    for text in ["Hello", "落ちる", "café", "안녕하세요", "مرحبا", "The server is listening on port 443."] {
+        #expect(TextPolicy.accepts(Passage(text), manual: false), "\(text) should translate")
+    }
+    #expect(TextPolicy.accepts(Passage("手紙", after: "が届きました。"), manual: false))
+    #expect(!TextPolicy.accepts(Passage("手紙"), manual: false))
+    #expect(TextPolicy.accepts(Passage("getServerPort"), manual: true))
+    #expect(!TextPolicy.accepts(Passage("word", before: "API_KEY=secret "), manual: true))
+    #expect(!TextPolicy.accepts(Passage("sk-or-v1-" + String(repeating: "a", count: 60)), manual: true))
+    #expect(!TextPolicy.accepts(Passage("middle", before: "sk-or-v1-abcd", after: "12345678"), manual: true))
+    #expect(!TextPolicy.accepts(Passage("   "), manual: true))
+    #expect(!TextPolicy.accepts(Passage(String(repeating: "a ", count: 1100)), manual: true))
+}
+
+@Test func noPaidRouting() throws {
+    let network = Passage("port", before: "The ", after: " is open.\nThe server is listening.")
+    #expect(throws: TranslationError.self) { try Router.request(for: network, key: "", model: .gemma26) }
+    for model in FreeModel.allCases {
+        let request = try Router.request(for: network, key: "sk-or-unit-test", model: model)
+        let payload = try #require(request.httpBody)
+        let body = try #require(JSONSerialization.jsonObject(with: payload) as? [String:Any])
+        #expect(request.url?.host == "openrouter.ai")
+        #expect((body["model"] as? String)?.hasSuffix(":free") == true)
+        #expect(body["models"] == nil && body["plugins"] == nil && body["tools"] == nil)
+        let provider = try #require(body["provider"] as? [String:Any])
+        #expect(provider["allow_fallbacks"] as? Bool == false)
+        #expect(provider["max_price"] as? [String:Int] == ["prompt": 0, "completion": 0, "request": 0])
+        let content = try #require((body["messages"] as? [[String:String]])?.last?["content"])
+        #expect(try JSONDecoder().decode(Passage.self, from: Data(content.utf8)) == network)
+    }
+    for code in [401, 402, 403, 404, 429, 503] {
+        #expect(throws: TranslationError.self) { try Router.parse(Data(), status: code) }
+    }
+    let valid = #"{"choices":[{"finish_reason":"stop","message":{"content":"端口"}}]}"#
+    #expect(try Router.parse(Data(valid.utf8), status: 200) == "端口")
+    #expect(throws: TranslationError.self) { try Router.parse(Data(valid.replacingOccurrences(of: "stop", with: "length").utf8), status: 200) }
+}
+
+@Test func placementOnExternalDisplay() {
+    let screen = CGRect(x: -1440, y: 128, width: 1440, height: 900)
+    for anchor in [CGPoint(x: -1432, y: 975), CGPoint(x: -10, y: 152), CGPoint(x: -980, y: 620)] {
+        let rect = CGRect(origin: anchor, size: CGSize(width: 32, height: 19))
+        let frame = Placement.frame(size: CGSize(width: 231, height: 100), selection: rect, pointer: anchor, screen: screen)
+        #expect(screen.contains(frame))
+        #expect(!frame.intersects(rect))
+        #expect(!frame.contains(anchor))
+        #expect(Placement.flip(Placement.flip(rect, desktopTop: 930), desktopTop: 930) == rect)
+    }
+}
+
+@Test func localOCR() throws {
+    let size = CGSize(width: 860, height: 120)
+    let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 860, pixelsHigh: 120,
+        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+    NSColor.white.setFill()
+    CGRect(origin: .zero, size: size).fill()
+    ("The port is open." as NSString).draw(at: CGPoint(x: 20, y: 34), withAttributes: [
+        .font: NSFont.systemFont(ofSize: 42), .foregroundColor: NSColor.black])
+    NSGraphicsContext.restoreGraphicsState()
+    let lines = try ScreenText.recognize(#require(bitmap.cgImage), crop: CGRect(origin: .zero, size: size))
+    let line = try #require(lines.first(where: { $0.text.contains("port") }))
+    let input = ScreenText.augment("port", at: line.rect, lines: lines)
+    #expect(input.before.contains("The") && input.after.contains("open"))
+    #expect(!ScreenText.augment("port", at: line.rect, lines: [line,line]).hasContext)
+}
+
+@Test @MainActor func bubbleBoundsAndCancellation() async throws {
+    _ = NSApplication.shared
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let state = Preferences(defaults: defaults)
+    let controller = Coordinator(state)
+    let rect = CGRect(x: 250, y: 368, width: 30, height: 18)
+    defer { controller.cancel() }
+    let bubble = controller.bubble
+    let before = NSPasteboard.general.changeCount
+    let focus = NSApp.keyWindow
+    bubble.show("端口", selection: rect, pointer: rect.origin)
+    #expect(bubble.panel.isVisible)
+    #expect(bubble.panel.ignoresMouseEvents)
+    #expect(!bubble.panel.isKeyWindow)
+    #expect(NSApp.keyWindow === focus)
+    #expect((48...100).contains(bubble.panel.frame.width))
+    #expect((32...68).contains(bubble.panel.frame.height))
+    bubble.show(String(repeating: "我在这里阅读文章。", count: 28), selection: rect, pointer: rect.origin)
+    #expect(bubble.panel.frame.width <= 460)
+    #expect(bubble.panel.frame.height > 100)
+    #expect(before == NSPasteboard.general.changeCount)
+    controller.cancel()
+    #expect(!bubble.panel.isVisible)
+    state.engine = .router
+    #expect(!state.permits("com.apple.Safari", manual: true))
+    state.engine = .local
+    #expect(!state.permits("com.apple.Terminal", manual: false))
+    #expect(!state.permits("com.1password.1password", manual: true))
+    state.excluded["com.apple.Safari"] = "Safari"
+    #expect(!state.permits("com.apple.Safari", manual: true))
+}

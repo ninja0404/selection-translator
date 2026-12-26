@@ -1,0 +1,74 @@
+import Foundation
+import NaturalLanguage
+
+struct Passage: Hashable, Codable, Sendable {
+    let before: String
+    let selection: String
+    let after: String
+
+    var hasContext: Bool { !before.isEmpty || !after.isEmpty }
+    var marked: String { before + "【" + selection + "】" + after }
+
+    init(_ selection: String, before: String = "", after: String = "") {
+        self.selection = selection.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.before = Self.nearby(before, reverse: true)
+        self.after = Self.nearby(after, reverse: false)
+    }
+
+    init?(text: String, range: NSRange) {
+        guard range.length > 0, let range = Range(range, in: text) else { return nil }
+        self.init(String(text[range]), before: String(text[..<range.lowerBound]), after: String(text[range.upperBound...]))
+    }
+
+    private static func nearby(_ value: String, reverse: Bool) -> String {
+        let normalized = value.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        guard !normalized.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "" }
+        let lines = normalized.components(separatedBy: "\n")
+        var fragments = [String]()
+        for (index, part) in (reverse ? Array(lines.reversed()) : lines).enumerated() {
+            if index > 0 && part.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+            if index > 0 && TextPolicy.isSensitive(part) { break }
+            fragments.append(part)
+            if fragments.count == 2 { break }
+        }
+        if reverse { return String(fragments.reversed().joined(separator: "\n").suffix(600)) }
+        return String(fragments.joined(separator: "\n").prefix(600))
+    }
+}
+
+enum TextPolicy {
+    static let protectedApps = [
+        "com.1password.", "com.agilebits.", "com.bitwarden.", "com.apple.passwords", "com.apple.keychainaccess",
+        "com.dashlane.", "org.keepassxc.", "com.lastpass."
+    ]
+    static let manualApps = [
+        "com.apple.terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.", "com.github.wez.wezterm"
+    ]
+
+    static func isSensitive(_ text: String) -> Bool {
+        text.range(of: #"(?i)(?:sk-(?:or-v1-)?[a-z0-9_-]{14,}|(?:gh[pousr]_|github_pat_|AKIA|xox[baprs]-)[a-z0-9_-]{12,}|-----BEGIN .{0,20}PRIVATE KEY|(?:password|passwd|secret|token|api[_ -]?key|密码|验证码)\s*["']?\s*[:=：]|bearer\s+[a-z0-9._-]{8,}|\b[a-z0-9+/_-]{40,}={0,2}\b)"#, options: .regularExpression) != nil
+    }
+
+    static func accepts(_ passage: Passage, manual: Bool) -> Bool {
+        let text = passage.selection
+        guard !text.isEmpty, text.utf16.count <= 1800, !isSensitive(text),
+              !isSensitive(passage.before + text + passage.after),
+              !text.contains("\u{0}"), !text.contains("<｜hy_") else { return false }
+        if manual { return true }
+        guard text.rangeOfCharacter(from: .letters) != nil else { return false }
+        if text.range(of: #"(?i)^(?:https?://|www\.|file:|(?:~|\.\.?)?/)\S+$|^\S+@\S+\.\S+$|^[a-z0-9]*_[a-z0-9_]+$"#, options: .regularExpression) != nil { return false }
+        if text.range(of: #"^[a-z]+[A-Z][A-Za-z0-9]*$"#, options: .regularExpression) != nil { return false }
+        if text.range(of: #"[\p{Hiragana}\p{Katakana}\p{Hangul}]"#, options: .regularExpression) != nil { return true }
+        if text.range(of: #"\p{Han}"#, options: .regularExpression) == nil { return true }
+        let context = String(passage.before.suffix(80)) + text + String(passage.after.prefix(80))
+        if context.range(of: #"[\p{Hiragana}\p{Katakana}]"#, options: .regularExpression) != nil && text.count < 12 { return true }
+        let language = NLLanguageRecognizer.dominantLanguage(for: text)
+        return language != .simplifiedChinese && language != .traditionalChinese && language != nil
+    }
+}
+
+struct TranslationError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
