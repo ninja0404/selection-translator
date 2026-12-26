@@ -83,13 +83,23 @@ struct Settings: View {
             }
             if prefs.engine == .local {
                 VStack(alignment: .leading, spacing: 4) {
-                    Toggle(isOn: Binding(get: { prefs.ocr }, set: prefs.setOCR)) {
+                    Toggle(isOn: Binding(get: { prefs.wantsOCR }, set: prefs.setOCR)) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("本地屏幕识别").fontWeight(.medium)
-                            Text("仅图片和补充识别需要录屏权限。普通网页划词可保持关闭。")
+                            HStack(spacing: 8) {
+                                Text("本地屏幕识别").fontWeight(.medium)
+                                Text(prefs.screenAllowed ? "录屏已授权" : (prefs.wantsOCR ? "等待录屏授权" : "录屏未授权"))
+                                    .font(.caption).foregroundStyle(prefs.screenAllowed ? Color.green : .secondary)
+                            }
+                            Text(prefs.ocr ? "在本机识别缺失的上下文，也可从菜单栏框选翻译。" : (prefs.wantsOCR ? "允许当前版本录屏后自动启用，必要时按系统提示重启。" : "开启后可补充上下文、框选翻译图片。"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }.toggleStyle(.switch).controlSize(.small)
+                    if prefs.wantsOCR && !prefs.screenAllowed {
+                        HStack(spacing: 16) {
+                            Button("管理录屏权限…", action: prefs.openScreenAccess)
+                            Button("在访达中显示划译", action: prefs.revealApp)
+                        }.buttonStyle(.link).controlSize(.small)
+                    }
                 }.padding(.horizontal, 14)
             }
             HStack {

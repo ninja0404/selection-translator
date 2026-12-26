@@ -8,7 +8,9 @@ final class Preferences: ObservableObject {
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: "enabled"); onEdit() } }
     @Published var engine: Engine { didSet { defaults.set(engine.rawValue, forKey: "engine"); onEdit() } }
     @Published var model: FreeModel { didSet { defaults.set(model.rawValue, forKey: "model"); onEdit() } }
-    @Published var ocr: Bool { didSet { defaults.set(ocr, forKey: "ocr"); onEdit() } }
+    @Published private(set) var wantsOCR: Bool { didSet { defaults.set(wantsOCR, forKey: "ocr"); onEdit() } }
+    @Published private(set) var screenAllowed = CGPreflightScreenCaptureAccess()
+    var ocr: Bool { wantsOCR && screenAllowed }
     @Published var cloudApps: [String: String] { didSet { defaults.set(cloudApps, forKey: "cloudApps"); onEdit() } }
     @Published var excluded: [String: String] { didSet { defaults.set(excluded, forKey: "excluded"); onEdit() } }
     @Published private(set) var hasKey: Bool
@@ -27,7 +29,7 @@ final class Preferences: ObservableObject {
         engine = defaults.string(forKey: "engine").flatMap(Engine.init) ?? .local
         model = defaults.string(forKey: "model").flatMap(FreeModel.init) ?? .gemma26
         hasKey = defaults.bool(forKey: "hasKey")
-        ocr = defaults.bool(forKey: "ocr")
+        wantsOCR = defaults.bool(forKey: "ocr")
         cloudApps = defaults.dictionary(forKey: "cloudApps") as? [String:String] ?? [:]
         excluded = defaults.dictionary(forKey: "excluded") as? [String:String] ?? [:]
         if #available(macOS 27.3, *) {
@@ -56,7 +58,9 @@ final class Preferences: ObservableObject {
     @discardableResult func refreshAccess() -> Bool {
         let permitted = target.map { Access.allowed($0.id) } ?? false
         let allowed = permitted || Access.allowed()
-        let changed = trusted != allowed || targetAllowed != permitted
+        let screen = CGPreflightScreenCaptureAccess()
+        let changed = trusted != allowed || targetAllowed != permitted || screen != screenAllowed
+        if screen != screenAllowed { screenAllowed = screen }
         if allowed != trusted { trusted = allowed }
         if targetAllowed != permitted { targetAllowed = permitted }
         if permitted && requestedAccess { requestedAccess = false }
@@ -154,10 +158,17 @@ final class Preferences: ObservableObject {
     }
 
     func setOCR(_ value: Bool) {
-        if !value { ocr = false; return }
-        ocr = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
-        if !ocr {
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
-        }
+        wantsOCR = value
+        guard value else { return }
+        screenAllowed = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
+        if !screenAllowed { openScreenAccess() }
+    }
+
+    func openScreenAccess() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+    }
+
+    func revealApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 }

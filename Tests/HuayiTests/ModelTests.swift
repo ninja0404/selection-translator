@@ -17,6 +17,9 @@ import AppKit
         (Passage("charge", before: "Will the restaurant ", after: " a service fee?"), ["收费", "收取"]),
         (Passage("結構です", before: "袋をお付けしましょうか？\nいえ、", after: "。"), ["不用了", "不需要", "不必了"]),
         (Passage("結構です", before: "この金額でよろしいですか？\nはい、これで", after: "。"), ["可以了", "可以", "没问题"]),
+        (Passage("powered", before: "Higgsfield MCP ", after: " the generation of assets."), ["驱动", "驱动了", "支持", "赋能", "助力"]),
+        (Passage("powered", before: "The battery ", after: " the car."), ["供电", "提供动力", "驱动"]),
+        (Passage("powered", before: "The V8 engine ", after: " the entire interactive website."), ["驱动", "驱动了"]),
         (Passage("drop me a line", before: "When you get to Tokyo, ", after: " so I know you arrived safely."), ["给我发消息", "给我发个消息", "给我写信"])
     ]
     for (sample, expected) in examples {

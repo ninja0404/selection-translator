@@ -46,6 +46,21 @@ struct BubbleBody: View {
     }
 }
 
+private final class BubbleSurface: NSView {
+    override var isOpaque: Bool { false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let stroke = 1 / (window?.backingScaleFactor ?? 1)
+        let inset = stroke / 2
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: 13, yRadius: 13)
+        NSColor.windowBackgroundColor.withAlphaComponent(1).setFill()
+        path.fill()
+        NSColor.labelColor.withAlphaComponent(0.13).setStroke()
+        path.lineWidth = stroke
+        path.stroke()
+    }
+}
+
 @MainActor
 final class Bubble {
     private(set) var panel: NSPanel = {
@@ -70,33 +85,28 @@ final class Bubble {
         let host = NSHostingView(rootView: view.frame(width: min(maxWidth, ceil(ideal)), alignment: .leading).fixedSize(horizontal: false, vertical: true))
         let size = host.fittingSize
         let rect = Placement.frame(size: size, selection: selection, pointer: pointer, screen: screen.visibleFrame)
-        let material = NSVisualEffectView(frame: CGRect(origin: .zero, size: rect.size))
-        material.material = .popover
-        material.state = .active
-        material.blendingMode = .behindWindow
-        material.wantsLayer = true
-        material.layer?.cornerRadius = 14
-        material.layer?.cornerCurve = .continuous
-        material.layer?.masksToBounds = true
-        material.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.33).cgColor
-        material.layer?.borderWidth = 0.6
+        let surface = BubbleSurface(frame: CGRect(origin: .zero, size: rect.size))
         host.frame = CGRect(origin: .zero, size: size)
         if size.height > rect.height {
-            let scroll = NSScrollView(frame: material.bounds)
+            let scroll = NSScrollView(frame: surface.bounds)
             scroll.drawsBackground = false
+            scroll.wantsLayer = true
+            scroll.layer?.cornerRadius = 13
+            scroll.layer?.masksToBounds = true
             scroll.hasVerticalScroller = true
             scroll.documentView = host
-            material.addSubview(scroll)
+            surface.addSubview(scroll)
             panel.ignoresMouseEvents = false
         } else {
-            material.addSubview(host)
+            surface.addSubview(host)
             panel.ignoresMouseEvents = true
         }
         panel.setAccessibilityLabel(text)
-        panel.contentView = material
+        panel.contentView = surface
         panel.setFrame(rect, display: true)
-        panel.invalidateShadow()
+        surface.displayIfNeeded()
         panel.orderFrontRegardless()
+        panel.invalidateShadow()
     }
 
     func hide() {

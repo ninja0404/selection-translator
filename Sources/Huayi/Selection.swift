@@ -15,6 +15,12 @@ struct Passage: Hashable, Codable, Sendable {
         self.after = Self.nearby(after, reverse: false)
     }
 
+    init?(unique selection: String, in line: String) {
+        guard !selection.isEmpty, let range = line.range(of: selection),
+              line.range(of: selection, options: .backwards) == range else { return nil }
+        self.init(text: line, range: NSRange(range, in: line))
+    }
+
     init?(text: String, range: NSRange) {
         guard range.length > 0, let range = Range(range, in: text) else { return nil }
         self.init(String(text[range]), before: String(text[..<range.lowerBound]), after: String(text[range.upperBound...]))

@@ -118,3 +118,52 @@ import AppKit
     state.excluded["com.apple.Safari"] = "Safari"
     #expect(!state.permits("com.apple.Safari", manual: true))
 }
+
+@Test @MainActor func transparentBubbleCorners() throws {
+    _ = NSApplication.shared
+    let bubble = Bubble()
+    defer { bubble.hide() }
+    let rect = CGRect(x: 250, y: 368, width: 72, height: 18)
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        bubble.panel.appearance = NSAppearance(named: appearance)
+        bubble.show("驱动了", selection: rect, pointer: rect.origin, selectionOnly: true)
+        let surface = try #require(bubble.panel.contentView)
+        #expect((surface as? NSVisualEffectView)?.blendingMode != .behindWindow)
+        surface.layoutSubtreeIfNeeded()
+        let image = try #require(surface.bitmapImageRepForCachingDisplay(in: surface.bounds))
+        surface.cacheDisplay(in: surface.bounds, to: image)
+        for x in [1, image.pixelsWide - 2] {
+            for y in [1, image.pixelsHigh - 2] {
+                #expect(try #require(image.colorAt(x: x, y: y)).alphaComponent < 0.01)
+            }
+        }
+        #expect(try #require(image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2)).alphaComponent > 0.95)
+        if let folder = ProcessInfo.processInfo.environment["HUAYI_PREVIEW"] {
+            let url = URL(fileURLWithPath: folder).appendingPathComponent(appearance.rawValue + ".png")
+            try image.representation(using: .png, properties: [:])?.write(to: url)
+        }
+    }
+}
+
+@Test func verifyVisibleTextMatch() throws {
+    let line = "Higgsfield MCP powered the generation of assets."
+    let selected = try #require(Passage(unique: "powered", in: line))
+    #expect(selected.marked == "Higgsfield MCP 【powered】 the generation of assets.")
+    #expect(Passage(unique: "port", in: "A port on the port side") == nil)
+    #expect(Passage(unique: "ana", in: "banana") == nil)
+    #expect(Passage(unique: "missing", in: line) == nil)
+}
+
+@Test @MainActor func rememberScreenRecognitionPreference() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let initial = Preferences(defaults: defaults)
+    #expect(!initial.wantsOCR && !initial.ocr)
+    defaults.set(true, forKey: "ocr")
+    let restored = Preferences(defaults: defaults)
+    #expect(restored.wantsOCR)
+    #expect(restored.ocr == restored.screenAllowed)
+    restored.setOCR(false)
+    #expect(!Preferences(defaults: defaults).wantsOCR)
+}

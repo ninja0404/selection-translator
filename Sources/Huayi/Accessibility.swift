@@ -101,6 +101,7 @@ actor SelectionReader {
             AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit)
         }
         var nodes = [AXUIElement]()
+        var pages = [AXUIElement]()
         for start in [hit, focused].compactMap({ $0 }) {
             var current: AXUIElement? = start
             for _ in 0..<9 {
@@ -112,12 +113,15 @@ actor SelectionReader {
                 if node.value(kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole ||
                     node.value("AXProtectedContent") as? Bool == true { return nil }
                 if !manual && (role == kAXTextFieldRole || role == kAXComboBoxRole) { return nil }
+                if role == "AXWebArea" { pages.append(node) }
                 nodes.append(node)
                 current = node.element(kAXParentAttribute)
             }
         }
 
-        for node in nodes {
+        let ordered = pages + nodes.filter { node in !pages.contains(where: { CFEqual($0, node) }) }
+        var best: Capture?
+        for node in ordered {
             if Task.isCancelled { return nil }
             let range = node.range(kAXSelectedTextRangeAttribute)
             if let range, range.length > 1800 { return nil }
@@ -127,24 +131,34 @@ actor SelectionReader {
             let text = raw ?? range.flatMap { node.string(in: $0) } ?? mark.flatMap { node.value(kAXStringForTextMarkerRangeParameterizedAttribute, $0) as? String }
             guard let text, !text.isEmpty else { continue }
             guard text.utf16.count <= 1800, !TextPolicy.isSensitive(text) else { return nil }
-            let rect = range.flatMap(node.bounds) ?? mark.flatMap { node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, $0) }
+            if let best, best.passage.selection != Passage(text).selection { continue }
+            let rect = mark.flatMap { node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, $0) } ?? range.flatMap(node.bounds)
             if let rect, !rect.insetBy(dx: -32, dy: -24).contains(point) { continue }
             let frame = node.element(kAXWindowAttribute)?.rect("AXFrame")
             let viewport = frame.map { screen.intersection($0) } ?? screen
             var passage = Passage(text)
-            if let range, range.length > 0 {
-                passage = rangedPassage(node, text, range, viewport)
-            }
-            if !passage.hasContext, let mark {
+            if let mark {
                 passage = webPassage(node, text, mark, viewport)
             }
+            if !passage.hasContext, let range, range.length > 0 {
+                passage = rangedPassage(node, text, range, viewport)
+            }
+            if !passage.hasContext, let leaf = hit,
+               leaf.value(kAXRoleAttribute) as? String == kAXStaticTextRole,
+               let box = leaf.rect("AXFrame"), viewport.contains(box),
+               let line = leaf.value(kAXValueAttribute) as? String, line.utf16.count <= 2400,
+               let exact = Passage(unique: text, in: line) {
+                passage = exact
+            }
+            if let best, !passage.hasContext && (best.bounds != nil || rect == nil) { continue }
             tracked = node
             trackedRange = range
             trackedMarker = mark
             trackedText = raw
-            return Capture(passage: passage, bounds: rect)
+            best = Capture(passage: passage, bounds: rect ?? best?.bounds)
+            if passage.hasContext || pages.isEmpty { break }
         }
-        return nil
+        return best
     }
 
     func unchanged() -> Bool {
@@ -200,11 +214,16 @@ actor SelectionReader {
 
     private func webPassage(_ node: AXUIElement, _ text: String, _ mark: AXTextMarkerRange, _ viewport: CGRect) -> Passage {
         guard node.value(kAXStringForTextMarkerRangeParameterizedAttribute, mark) as? String == text else { return Passage(text) }
-        func nearby(_ start: AXTextMarker, backwards: Bool) -> String {
+        func nearby(_ start: AXTextMarker, backwards: Bool, lines: Bool = false) -> String {
             var edge = start
             var result = ""
             for _ in 0..<2 {
-                let move = backwards ? kAXPreviousParagraphStartTextMarkerForTextMarkerParameterizedAttribute : kAXNextParagraphEndTextMarkerForTextMarkerParameterizedAttribute
+                let move: String
+                if lines {
+                    move = backwards ? kAXPreviousLineStartTextMarkerForTextMarkerParameterizedAttribute : kAXNextLineEndTextMarkerForTextMarkerParameterizedAttribute
+                } else {
+                    move = backwards ? kAXPreviousParagraphStartTextMarkerForTextMarkerParameterizedAttribute : kAXNextParagraphEndTextMarkerForTextMarkerParameterizedAttribute
+                }
                 guard let next = node.marker(move, edge), !CFEqual(next, edge) else { break }
                 let slice = AXTextMarkerRangeCreate(nil, backwards ? next : edge, backwards ? edge : next)
                 guard let bounds = node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, slice), viewport.contains(bounds),
@@ -213,6 +232,7 @@ actor SelectionReader {
                 edge = next
                 if result.utf16.count >= 600 { break }
             }
+            if result.isEmpty && !lines { return nearby(start, backwards: backwards, lines: true) }
             return result
         }
         return Passage(text, before: nearby(AXTextMarkerRangeCopyStartMarker(mark), backwards: true),

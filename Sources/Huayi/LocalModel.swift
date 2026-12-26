@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 import llama
 
 enum Weights {
@@ -38,12 +39,23 @@ actor LocalTranslator {
         let prompt: String
         if !input.hasContext {
             prompt = "将以下文本翻译成简体中文，只输出译文，不要解释。\n\n\(source)"
+        } else if length <= 48 && isVerb(input) {
+            prompt = "请根据语境「\(input.marked)」将下列动词翻译成简体中文，只输出动词的译文，不要解释：\n\n\(source)"
         } else if length <= 48 {
             prompt = "请根据语境「\(input.marked)」将下列词语翻译成中文，只输出词语的译文，不要解释：\n\n\(source)"
         } else {
             prompt = "【背景信息】\n\(input.before)\(source)\(input.after)\n\n请结合背景信息将以下文本翻译为简体中文。\n【待翻译文本】\n\(source)"
         }
         return try session.generate(prompt, limit: min(1536, max(40, length * 3 + 20)))
+    }
+
+    private func isVerb(_ input: Passage) -> Bool {
+        guard input.selection.range(of: #"^[A-Za-z]+$"#, options: .regularExpression) != nil else { return false }
+        let sentence = input.before + input.selection + input.after
+        let tagger = NLTagger(tagSchemes: [.lexicalClass])
+        tagger.string = sentence
+        let position = String.Index(utf16Offset: input.before.utf16.count, in: sentence)
+        return tagger.tag(at: position, unit: .word, scheme: .lexicalClass).0 == .verb
     }
 
     func unload() {

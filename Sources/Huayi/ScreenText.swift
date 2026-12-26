@@ -57,14 +57,13 @@ enum ScreenText {
         }
         guard matches.count == 1, let index = matches.first?.offset else { return Passage(selection) }
         let center = lines[index]
-        guard let range = center.text.range(of: selection),
-              !center.text[range.upperBound...].contains(selection) else { return Passage(selection) }
+        guard let line = Passage(unique: selection, in: center.text) else { return Passage(selection) }
         let nearby = lines.filter {
             $0.rect.maxX >= center.rect.minX && $0.rect.minX <= center.rect.maxX && abs($0.rect.midY - center.rect.midY) < 150
         }
         let preceding = nearby.filter { $0.rect.midY < center.rect.minY }.suffix(3).map(\.text)
         let following = nearby.filter { $0.rect.midY > center.rect.maxY }.prefix(3).map(\.text)
-        return Passage(selection, before: (preceding + [String(center.text[..<range.lowerBound])]).joined(separator: "\n"),
-                       after: ([String(center.text[range.upperBound...])] + following).joined(separator: "\n"))
+        return Passage(selection, before: (preceding + [line.before]).joined(separator: "\n"),
+                       after: ([line.after] + following).joined(separator: "\n"))
     }
 }
