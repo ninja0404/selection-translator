@@ -10,6 +10,23 @@ import Testing
     #expect(!Placement.fitsWord(CGRect(x: 50, y: 83, width: 486, height: 18), range: range))
 }
 
+@Test @MainActor func wrappedWordHighlightsOnlyItsTwoLineFragments() async throws {
+    _ = NSApplication.shared
+    let text = "解説"
+    let rows = [CGRect(x: 585, y: 320, width: 14, height: 17), CGRect(x: 190, y: 300, width: 14, height: 17)]
+    let hover = WordHover(source: text, translation: "讲解", engine: nil) { range in
+        range.length == 1 ? rows[range.location] : rows[0].union(rows[1])
+    }
+    let view = HoverText(text: "讲解", short: true, hover: hover)
+    hover.move(to: 0, in: view)
+    let deadline = ContinuousClock.now + .milliseconds(400)
+    while hover.overlays.count < 2 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    let frames = hover.overlays.filter(\.isVisible).map { $0.frame.insetBy(dx: 2, dy: 1) }
+    #expect(frames == rows)
+    hover.cancel()
+    #expect(hover.overlays.isEmpty)
+}
+
 @Test @MainActor func copyIsAvailableOnlyOnTranslatedText() throws {
     _ = NSApplication.shared
     let board = NSPasteboard.withUniqueName()

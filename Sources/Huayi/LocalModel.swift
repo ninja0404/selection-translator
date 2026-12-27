@@ -12,6 +12,10 @@ enum Weights {
 }
 
 actor LocalTranslator {
+    struct IncompleteOutput: LocalizedError {
+        let errorDescription: String?
+    }
+
     private var session: Session?
     private var eviction: Task<Void, Never>?
 
@@ -27,7 +31,7 @@ actor LocalTranslator {
         return session
     }
 
-    func reverse(_ prompt: String) throws -> String {
+    func alignmentTerm(_ prompt: String) throws -> String {
         try activeSession().generate(prompt, limit: 20)
     }
 
@@ -42,7 +46,7 @@ actor LocalTranslator {
             let full = try session.generate("将以下文本翻译成简体中文，保留 HTML 标签，不要解释。\n\n" + tagged, limit: 600)
             let parts = full.components(separatedBy: "<t>")
             guard parts.count == 2, let end = parts[1].range(of: "</t>"),
-                  !parts[1][..<end.lowerBound].isEmpty else { throw TranslationError("无法定位重复词的译文，请选中完整短语") }
+                  !parts[1][..<end.lowerBound].isEmpty else { throw IncompleteOutput(errorDescription: "无法定位重复词的译文，请选中完整短语") }
             return String(parts[1][..<end.lowerBound])
         }
         let prompt: String
@@ -141,7 +145,7 @@ private final class Session {
             let token = llama_sampler_sample(sampler, context, -1)
             if llama_vocab_is_eog(vocabulary, token) {
                 let output = String(decoding: result, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !output.isEmpty else { throw TranslationError("没有得到译文") }
+                guard !output.isEmpty else { throw LocalTranslator.IncompleteOutput(errorDescription: "没有得到译文") }
                 return output
             }
             let length = llama_token_to_piece(vocabulary, token, &buffer, 1024, 0, false)
@@ -149,6 +153,6 @@ private final class Session {
             result.append(contentsOf: buffer.prefix(Int(length)).map(UInt8.init(bitPattern:)))
             try decode([token])
         }
-        throw TranslationError("译文过长，请缩短选区")
+        throw LocalTranslator.IncompleteOutput(errorDescription: "译文过长，请缩短选区")
     }
 }

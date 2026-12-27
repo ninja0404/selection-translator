@@ -38,11 +38,8 @@ final class WordHover {
                     guard !ranges.isEmpty, !Task.isCancelled else { return }
                     var boxes: [CGRect] = []
                     for range in ranges {
-                        let rect = await locate(range)
+                        boxes += try await fragments(of: range)
                         try Task.checkCancellation()
-                        guard let rect, Placement.fitsWord(rect, range: range),
-                              NSScreen.screens.contains(where: { $0.frame.contains(rect) }) else { continue }
-                        boxes.append(rect)
                     }
                     guard !boxes.isEmpty else { return }
                     label?.highlight(word.range)
@@ -54,6 +51,28 @@ final class WordHover {
             }
             return
         }
+    }
+
+    private func fragments(of range: NSRange) async throws -> [CGRect] {
+        func box(_ part: NSRange) async throws -> CGRect? {
+            try Task.checkCancellation()
+            guard let rect = await locate(part), Placement.fitsWord(rect, range: part),
+                  NSScreen.screens.contains(where: { $0.frame.contains(rect) }) else { return nil }
+            return rect
+        }
+        if let rect = try await box(range) { return [rect] }
+        guard (2...48).contains(range.length), let span = Range(range, in: source),
+              let first = source[span].indices.first, let last = source[span].indices.last, first < last,
+              let head = try await box(NSRange(first..<source.index(after: first), in: source)),
+              let tail = try await box(NSRange(last..<span.upperBound, in: source)),
+              head.minY >= tail.maxY - 2, head.midY - tail.midY < max(head.height, tail.height) * 3 else { return [] }
+        var rows = [head, tail]
+        for index in source[span].indices.dropFirst().dropLast() where source[index].isLetter || source[index].isNumber {
+            guard let part = try await box(NSRange(index..<source.index(after: index), in: source)),
+                  let row = rows.firstIndex(where: { $0.minY <= part.midY && part.midY <= $0.maxY }) else { return [] }
+            rows[row] = rows[row].union(part)
+        }
+        return rows.allSatisfy { Placement.fitsWord($0, range: range) } ? rows : []
     }
 
     func clear() {

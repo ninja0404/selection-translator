@@ -26,6 +26,71 @@ import Testing
     #expect(single.directMatch(try #require(single.translated.first)) == NSRange(location: 0, length: 4))
 }
 
+@Test func literalIdentifierAndWrappedSpelling() throws {
+    let code = WordAlignment(source: "Array returns a new array.", translation: "Array 返回一个新数组。")
+    let name = try #require(code.translated.first)
+    #expect(code.directMatch(name) == NSRange(location: 0, length: 5))
+    let wrapped = "View the ex‐ample below."
+    let sentence = WordAlignment(source: wrapped, translation: "查看下面的示例。")
+    #expect(sentence.originalPhrase("example") == (wrapped as NSString).range(of: "ex‐ample"))
+    #expect(sentence.originalPhrase("amp") == nil)
+
+    let text = WordAlignment(source: "The network is unavailable.", translation: "网络不可用。")
+    let last = try #require(text.translated.last)
+    #expect(text.covers(last, with: "不可用"))
+    #expect(!text.covers(last, with: "络不可用"))
+    #expect(!text.covers(last, with: "网络"))
+}
+
+@Test(.enabled(if: Weights.installed)) func compoundTranslationsAcrossApplications() async throws {
+    let model = LocalTranslator()
+    for (source, result, targets) in [
+        ("The browser won't load the page if the network is unavailable.", "如果网络不可用，浏览器将无法加载页面。", ["不可用": "unavailable"]),
+        ("Please restart the server after installing the latest updates.", "请在安装最新更新后重启服务器。", ["最新": "latest"]),
+        ("The train leaves the station at eight. The next train arrives at noon.", "火车八点离开车站。下一班火车中午到达。", ["八点": "eight", "下一班": "next"]),
+        ("Swift is a general-purpose programming language that’s approachable for newcomers and powerful for experts.",
+         "Swift是一种通用编程语言，对新手来说易于上手，对专家而言功能强大。", ["易于上手": "approachable", "功能强大": "powerful"]),
+        ("Open the file, save your changes, and then close the window.", "打开文件，保存你的更改，然后关闭窗口。", ["你的": "your"]),
+        ("You can save your work.", "你可以保存你的工作。", ["你的": "your"]),
+        ("Use the new interpreter.", "使用新的解释器。", ["解释器": "interpreter"]),
+        ("新しい端末で写真を編集できます。", "可以在新终端上编辑照片。", ["可以": "できます", "在": "で"]),
+        ("このファイルは開けません。", "无法打开此文件。", ["打开": "開け"]),
+        ("予約を確認してください。", "请确认预订。", ["确认": "確認"]),
+        ("Visual Studio Codeを使って実際にプログラミングを行う手順を解説します。", "讲解使用Visual Studio Code进行实际编程的步骤。", ["使用": "使っ", "编程": "プログラミング"])
+    ] {
+        let pairs = WordAlignment.sentences(source: source, translation: result)
+        let matcher = WordMatcher()
+        for (term, original) in targets {
+            let span = (result as NSString).range(of: term)
+            let expected = (source as NSString).range(of: original)
+            try #require(span.location != NSNotFound && expected.location != NSNotFound)
+            var covered = IndexSet()
+            for pair in pairs {
+                for word in pair.translated where NSIntersectionRange(span, word.range).length > 0 {
+                    let ranges = try await matcher.originals(for: word, in: pair, using: model)
+                    #expect(ranges == [expected], "\(word.text) in \(term)")
+                    covered.insert(integersIn: word.range.location..<word.range.upperBound)
+                }
+            }
+            #expect(covered.contains(integersIn: span.location..<span.upperBound))
+        }
+    }
+    await model.unload()
+}
+
+@Test(.enabled(if: Weights.installed)) func connectiveDoesNotStealAnUnrelatedSourceWord() async throws {
+    let sentence = WordAlignment(
+        source: "Swift is a general-purpose programming language that’s approachable for newcomers and powerful for experts.",
+        translation: "Swift是一种通用编程语言，对新手来说易于上手，对专家而言功能强大。"
+    )
+    let word = try #require(sentence.translated.first { $0.text == "而言" })
+    let other = try #require(sentence.originals.first { $0.text == "and" })
+    let engine = LocalTranslator()
+    let ranges = try await WordMatcher().originals(for: word, in: sentence, using: engine)
+    #expect(!ranges.contains(other.range))
+    await engine.unload()
+}
+
 @Test(.enabled(if: Weights.installed)) func inlineCodeAndPossessiveInBrowserSentence() async throws {
     let source = "Added a start-up warning and a /status line when auto memory’s MEMORY.md is over its 200-line or 25KB load limit"
     let translation = "当自动记忆的 MEMORY.md 超过其 200 行或 25KB 加载限制时，增加了启动提示和 /status 行。"

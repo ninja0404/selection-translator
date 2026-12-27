@@ -8,7 +8,16 @@ struct WordAlignment: Sendable {
 
         var possessor: String? {
             let lower = text.lowercased()
-            if lower == "its" { return "it" }
+            switch lower {
+            case "my": return "i"
+            case "your": return "you"
+            case "its": return "it"
+            case "our": return "we"
+            case "their": return "they"
+            case "his": return "he"
+            case "her": return "she"
+            default: break
+            }
             guard lower.hasSuffix("’s") || lower.hasSuffix("'s") else { return nil }
             return String(lower.dropLast(2))
         }
@@ -16,6 +25,7 @@ struct WordAlignment: Sendable {
 
     let source: String
     let translation: String
+    private let sourceLanguage: NLLanguage?
     private let sourceOffset: Int
     private let translationOffset: Int
     let originals: [Word]
@@ -40,6 +50,7 @@ struct WordAlignment: Sendable {
         translationOffset = translation.range.location
         self.source = source.text
         self.translation = translation.text
+        sourceLanguage = NLLanguageRecognizer.dominantLanguage(for: source.text)
         originals = Self.terms(in: source)
         translated = Self.terms(in: translation)
     }
@@ -53,8 +64,10 @@ struct WordAlignment: Sendable {
                 let gap = NSRange(location: last.range.upperBound - sentence.range.location,
                                   length: word.range.location - last.range.upperBound)
                 let separator = text.substring(with: gap)
-                if separator.isEmpty || separator == "." {
-                    words[words.count - 1] = Word(text: last.text + separator + word.text, range: NSUnionRange(last.range, word.range))
+                let breakHyphen = separator == "\u{2010}" || separator == "\u{00AD}"
+                if separator.isEmpty || separator == "." || breakHyphen {
+                    let joined = last.text + (breakHyphen ? "" : separator) + word.text
+                    words[words.count - 1] = Word(text: joined, range: NSUnionRange(last.range, word.range))
                     continue
                 }
             }
@@ -75,6 +88,8 @@ struct WordAlignment: Sendable {
 
     func directMatch(_ word: Word) -> NSRange? {
         if originals.count == 1 { return originals[0].range }
+        let literal = originals.filter { $0.text == word.text }
+        if literal.count == 1 { return literal[0].range }
         return uniqueOriginal(word.text)
     }
 
@@ -83,11 +98,13 @@ struct WordAlignment: Sendable {
         return matches.count == 1 ? matches[0].range : nil
     }
 
+    var languageName: String? {
+        sourceLanguage.flatMap { Locale(identifier: "zh-Hans").localizedString(forLanguageCode: $0.rawValue) }
+    }
+
     func reversePrompt(for word: Word) -> String? {
         let local = NSRange(location: word.range.location - translationOffset, length: word.range.length)
-        guard let language = NLLanguageRecognizer.dominantLanguage(for: source),
-              let name = Locale(identifier: "zh-Hans").localizedString(forLanguageCode: language.rawValue),
-              let position = Range(local, in: translation) else { return nil }
+        guard let name = languageName, let position = Range(local, in: translation) else { return nil }
         let marked = translation.replacingCharacters(in: position, with: "【\(word.text)】")
         return "【背景信息】\n\(marked)\n\(source)\n\n请结合背景信息将以下文本翻译为\(name)。\n【待翻译文本】\n\(word.text)"
     }
@@ -104,7 +121,7 @@ struct WordAlignment: Sendable {
                originals.contains(where: { $0.range.upperBound == span.upperBound }) { return span }
         }
         guard phrase.count == 1, !originals.contains(where: { $0.text.caseInsensitiveCompare(term) == .orderedSame }),
-              NLLanguageRecognizer.dominantLanguage(for: source) == .english else { return nil }
+              sourceLanguage == .english else { return nil }
         let possessives = originals.filter { $0.possessor == term.lowercased() }
         if possessives.count == 1 { return possessives[0].range }
         let tagger = NLTagger(tagSchemes: [.lemma])
@@ -136,33 +153,75 @@ struct WordAlignment: Sendable {
         Passage(text: source, range: NSRange(location: word.range.location - sourceOffset, length: word.range.length))
     }
 
-    func candidates(for term: String, at word: Word) -> [Word] {
-        let kept = Set(translated.map { $0.text.lowercased() })
-        let available = originals.filter { !kept.contains($0.text.lowercased()) }
+    func candidates(for term: String, at word: Word) -> [[Word]] {
+        let kept = Set(translated.map(\.text))
+        let available = originals.filter { !kept.contains($0.text) }
         let stem = term.lowercased()
         let similar = available.filter {
             let text = $0.text.lowercased()
             return text == stem || (min(text.count, stem.count) >= 4 && (text.hasPrefix(stem) || stem.hasPrefix(text)))
         }
-        if !similar.isEmpty { return similar }
-        guard let index = translated.firstIndex(where: { $0.range == word.range }),
-              let left = translated[..<index].reversed().lazy.compactMap({ uniqueOriginal($0.text) }).first,
-              let right = translated[(index + 1)...].lazy.compactMap({ uniqueOriginal($0.text) }).first,
-              left.upperBound < right.location else { return available }
-        return available.filter { left.upperBound <= $0.range.location && $0.range.upperBound <= right.location }
+        if !similar.isEmpty { return [similar] }
+        guard sourceLanguage == .english else { return [available] }
+        if let index = translated.firstIndex(where: { $0.range == word.range }),
+           let left = translated[..<index].reversed().lazy.compactMap({ uniqueOriginal($0.text) }).first,
+           let right = translated[(index + 1)...].lazy.compactMap({ uniqueOriginal($0.text) }).first,
+           left.upperBound < right.location {
+            let between = available.filter { left.upperBound <= $0.range.location && $0.range.upperBound <= right.location }
+            if !between.isEmpty { return [between] }
+        }
+        let tagger = NLTagger(tagSchemes: [.lexicalClass])
+        tagger.string = term
+        tagger.setLanguage(.english, range: term.startIndex..<term.endIndex)
+        let expected = tagger.tag(at: term.startIndex, unit: .word, scheme: .lexicalClass).0
+        tagger.string = source
+        var related: [Word] = []
+        var others: [Word] = []
+        var functionWords: [Word] = []
+        for original in available {
+            let start = String.Index(utf16Offset: original.range.location - sourceOffset, in: source)
+            let tag = tagger.tag(at: start, unit: .word, scheme: .lexicalClass).0
+            if tag == .determiner || tag == .preposition || tag == .conjunction {
+                functionWords.append(original)
+            } else if tag == expected && tag != nil {
+                related.append(original)
+            } else {
+                others.append(original)
+            }
+        }
+        return [related, others, functionWords].filter { !$0.isEmpty }
+    }
+
+    func covers(_ word: Word, with phrase: String) -> Bool {
+        if phrase == word.text || (word.text.count >= 2 && phrase == word.text + "的") { return true }
+        guard phrase.count <= 6, phrase.count > word.text.count, phrase.contains(word.text) else { return false }
+        let start = word.range.location - translationOffset
+        let end = start + word.range.length
+        return translation.ranges(of: phrase).contains { match in
+            let range = NSRange(match, in: translation)
+            return range.location <= start && range.upperBound >= end
+                && translated.contains { $0.range.location == range.location + translationOffset }
+                && translated.contains { $0.range.upperBound == range.upperBound + translationOffset }
+        }
     }
 }
 
 actor WordMatcher {
     private var resolved: [NSRange: [NSRange]] = [:]
     private var forward: [NSRange: String] = [:]
+    private var incomplete: Set<NSRange> = []
 
     func originals(for word: WordAlignment.Word, in sentence: WordAlignment, using engine: LocalTranslator?) async throws -> [NSRange] {
         try Task.checkCancellation()
         if let hit = resolved[word.range] { return hit }
         if let direct = sentence.directMatch(word) { return [direct] }
         guard let engine, let prompt = sentence.reversePrompt(for: word) else { return [] }
-        let matches = try await resolve(word, in: sentence, engine: engine, prompt: prompt)
+        let matches: [NSRange]
+        do {
+            matches = try await resolve(word, in: sentence, engine: engine, prompt: prompt)
+        } catch is LocalTranslator.IncompleteOutput {
+            matches = []
+        }
         try Task.checkCancellation()
         resolved[word.range] = matches
         return matches
@@ -176,20 +235,78 @@ actor WordMatcher {
                 return owner
             }
         }
-        let term = try await engine.reverse(prompt)
+        let term = try await engine.alignmentTerm(prompt)
+        if sentence.translated.contains(where: { $0.range.location == word.range.upperBound && $0.text == "的" }) {
+            let owners = sentence.originals.filter { $0.possessor == term.lowercased() }
+            if owners.count == 1 { return [owners[0].range] }
+        }
         if let match = sentence.originalPhrase(term) { return [match] }
         let repeated = sentence.repeatedMatches(for: word, term: term)
+        if repeated.count > 1, word.text.count == 1,
+           let first = sentence.originals.first(where: { $0.range == repeated[0] }),
+           let input = sentence.passage(first) {
+            let phrase = try await align(input, translation: sentence.translation, engine: engine)
+            if !sentence.covers(word, with: phrase) { return [] }
+        }
         if !repeated.isEmpty { return repeated }
-        let candidates = sentence.candidates(for: term, at: word)
-        guard candidates.count <= 28, sentence.source.utf16.count <= 360 else { return [] }
-        var matches = [NSRange]()
+        guard sentence.source.utf16.count <= 360 else { return [] }
+        let normalized = term == word.text || term.contains(where: \.isNumber)
+        if normalized || word.text.count > 1, let language = sentence.languageName {
+            let phrase = try await engine.alignmentTerm("请根据语境「\(sentence.source)」将下列词语翻译成\(language)，只输出原文中对应的词语，不要解释：\n\n\(word.text)")
+            // A second guess at a single token still needs forward verification.
+            if let match = sentence.originalPhrase(phrase),
+               normalized || !sentence.originals.contains(where: { $0.range == match }) { return [match] }
+        }
+        var budget = 28
+        for candidates in sentence.candidates(for: term, at: word) {
+            guard candidates.count <= budget else { break }
+            budget -= candidates.count
+            let matches = try await verify(candidates, term: term, word: word, sentence: sentence, engine: engine)
+            if !matches.isEmpty { return matches }
+        }
+        return []
+    }
+
+    private func verify(_ candidates: [WordAlignment.Word], term: String, word: WordAlignment.Word,
+                        sentence: WordAlignment, engine: LocalTranslator) async throws -> [NSRange] {
+        let repeatedTerm = candidates.count > 1 && candidates.allSatisfy { $0.text.caseInsensitiveCompare(term) == .orderedSame }
+        var matches = [WordAlignment.Word]()
         for original in candidates {
             try Task.checkCancellation()
-            if forward[original.range] == nil, let input = sentence.passage(original) {
-                forward[original.range] = try await engine.translate(input)
+            guard let input = sentence.passage(original) else { continue }
+            do {
+                if repeatedTerm {
+                    if try await engine.translate(input) == word.text { matches.append(original) }
+                    continue
+                }
+                if incomplete.contains(original.range) { continue }
+                if forward[original.range] == nil {
+                    forward[original.range] = try await align(input, translation: sentence.translation, engine: engine)
+                }
+            } catch is LocalTranslator.IncompleteOutput {
+                if !repeatedTerm { incomplete.insert(original.range) }
+                continue
             }
-            if forward[original.range] == word.text { matches.append(original.range) }
+            if let phrase = forward[original.range], sentence.covers(word, with: phrase) { matches.append(original) }
         }
-        return matches.count == 1 ? matches : []
+        if !repeatedTerm, matches.contains(where: { forward[$0.range] == word.text }) {
+            matches.removeAll { forward[$0.range] != word.text }
+        }
+        if matches.contains(where: { $0.text.count > 1 }) { matches.removeAll { $0.text.count == 1 } }
+        if matches.count == 1 { return [matches[0].range] }
+        if !repeatedTerm, (2...4).contains(matches.count), let first = matches.first,
+           matches.allSatisfy({ $0.text == first.text }), let phrase = forward[first.range],
+           matches.allSatisfy({ forward[$0.range] == phrase }),
+           sentence.translation.ranges(of: phrase).count >= matches.count { return matches.map(\.range) }
+        return []
+    }
+
+    private func align(_ input: Passage, translation: String, engine: LocalTranslator) async throws -> String {
+        let prompt = "请根据语境「\(input.marked)」和译文「\(translation)」将下列词语翻译成中文，只输出对应的词语，不要解释：\n\n\(input.selection)"
+        let phrase = try await engine.alignmentTerm(prompt)
+        guard !translation.contains(phrase), Set(phrase).intersection(translation).count >= 2 else { return phrase }
+        let extract = "原文：\(input.marked)\n译文：\(translation)\n\n请将以下文本翻译为简体中文，只输出译文中与【】内原文对应的部分，不要解释。\n\n\(input.selection)"
+        let exact = try await engine.alignmentTerm(extract)
+        return translation.contains(exact) ? exact : phrase
     }
 }

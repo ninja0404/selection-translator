@@ -240,7 +240,6 @@ actor SelectionReader {
             tracked = node
             trackedRange = range
             trackedMarker = mark
-            wordMarkers = orderedMark.map { [AXTextMarkerRangeCopyStartMarker($0)] } ?? []
             trackedText = raw
             endpoints = (anchor, hit)
             wordViewport = viewport
@@ -358,10 +357,25 @@ actor SelectionReader {
             let slice = NSRange(location: range.location + offset, length: word.length)
             if node.string(in: slice) == expected, let box = node.bounds(slice), Placement.fitsWord(box, range: word) { return box }
         }
-        guard !wordMarkers.isEmpty, let part = Range(NSRange(location: offset, length: word.length), in: text) else { return nil }
+        guard let mark = trackedMarker, let part = Range(NSRange(location: offset, length: word.length), in: text) else { return nil }
         // Chromium's marker index can be relative to a single text node, even for a page-wide query.
         let left = text.distance(from: text.startIndex, to: part.lowerBound)
         let right = left + text[part].count
+        if wordMarkers.isEmpty {
+            // A backwards selection can have valid bounds but report its trailing marker first.
+            let start = AXTextMarkerRangeCopyStartMarker(mark)
+            let end = AXTextMarkerRangeCopyEndMarker(mark)
+            for (first, last) in [(start, end), (end, start)] {
+                guard let next = node.marker(kAXNextTextMarkerForTextMarkerParameterizedAttribute, first) else { continue }
+                let initial = AXTextMarkerRangeCreate(nil, first, next)
+                guard node.value(kAXStringForTextMarkerRangeParameterizedAttribute, initial) as? String == String(text.prefix(1)) else { continue }
+                let remaining = AXTextMarkerRangeCreate(nil, next, last)
+                guard text.count == 1 || node.value(kAXStringForTextMarkerRangeParameterizedAttribute, remaining) as? String == String(text.dropFirst()) else { continue }
+                wordMarkers = [first, next]
+                break
+            }
+            guard wordMarkers.count == 2 else { return nil }
+        }
         while wordMarkers.count <= right {
             guard let last = wordMarkers.last,
                   let next = node.marker(kAXNextTextMarkerForTextMarkerParameterizedAttribute, last),
