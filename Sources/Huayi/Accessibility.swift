@@ -89,6 +89,7 @@ actor SelectionReader {
     private var trackedRange: NSRange?
     private var trackedMarker: AXTextMarkerRange?
     private var trackedText: String?
+    private var wordMarkers: [AXTextMarker] = []
 
     static func matches(_ bounds: CGRect, at point: CGPoint, dragStart: CGPoint?) -> Bool {
         let nearby = bounds.insetBy(dx: -32, dy: -24)
@@ -197,7 +198,17 @@ actor SelectionReader {
                 return nil
             }
             if let best, best.passage.selection != Passage(text).selection { continue }
-            var rect = mark.flatMap { node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, $0) } ?? range.flatMap(node.bounds)
+            var orderedMark = mark
+            var rect = mark.flatMap { node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, $0) }
+            if let mark, (rect?.height ?? .infinity) > screen.height {
+                let reversed = AXTextMarkerRangeCreate(nil, AXTextMarkerRangeCopyEndMarker(mark), AXTextMarkerRangeCopyStartMarker(mark))
+                if let box = node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, reversed), box.height <= screen.height,
+                   node.value(kAXStringForTextMarkerRangeParameterizedAttribute, reversed) as? String == text {
+                    orderedMark = reversed
+                    rect = box
+                }
+            }
+            if rect == nil { rect = range.flatMap(node.bounds) }
             // Chromium sometimes returns the entire document as a text marker's bounds.
             if let bounds = rect, bounds.height > screen.height, mark != nil {
                 guard let line = visibleLine(text, in: [hit, anchor], viewport: screen) else {
@@ -213,7 +224,7 @@ actor SelectionReader {
             let frame = node.element(kAXWindowAttribute)?.rect("AXFrame")
             let viewport = frame.map { screen.intersection($0) } ?? screen
             var passage = Passage(text)
-            if let mark {
+            if let mark = orderedMark {
                 passage = webPassage(node, text, mark, viewport)
             }
             if !passage.hasContext, let range, range.length > 0 {
@@ -226,6 +237,7 @@ actor SelectionReader {
             tracked = node
             trackedRange = range
             trackedMarker = mark
+            wordMarkers = orderedMark.map { [AXTextMarkerRangeCopyStartMarker($0)] } ?? []
             trackedText = raw
             best = Capture(passage: passage, bounds: rect ?? best?.bounds)
             if passage.hasContext || pages.isEmpty { break }
@@ -277,11 +289,54 @@ actor SelectionReader {
         return trackedRange != nil
     }
 
+    func bounds(for word: NSRange, in selection: String) -> CGRect? {
+        guard word.location >= 0, word.length > 0, word.location <= selection.utf16.count - word.length,
+              let token = Range(word, in: selection), let node = tracked, compareSelection(on: node) == true else { return nil }
+        let text = trackedText ?? trackedMarker.flatMap { node.value(kAXStringForTextMarkerRangeParameterizedAttribute, $0) as? String }
+            ?? trackedRange.flatMap { node.string(in: $0) }
+        guard let text, text.trimmingCharacters(in: .whitespacesAndNewlines) == selection,
+              let start = text.range(of: selection)?.lowerBound else { return nil }
+        let offset = start.utf16Offset(in: text) + word.location
+        let expected = String(selection[token])
+        if let range = trackedRange, range.length == text.utf16.count {
+            let slice = NSRange(location: range.location + offset, length: word.length)
+            if node.string(in: slice) == expected, let box = node.bounds(slice), Placement.fitsWord(box, range: word) { return box }
+        }
+        guard !wordMarkers.isEmpty, let part = Range(NSRange(location: offset, length: word.length), in: text) else { return nil }
+        // Chromium's marker index can be relative to a single text node, even for a page-wide query.
+        let left = text.distance(from: text.startIndex, to: part.lowerBound)
+        let right = left + text[part].count
+        while wordMarkers.count <= right {
+            guard let last = wordMarkers.last,
+                  let next = node.marker(kAXNextTextMarkerForTextMarkerParameterizedAttribute, last),
+                  !CFEqual(last, next) else { return nil }
+            wordMarkers.append(next)
+        }
+        let prefix = AXTextMarkerRangeCreate(nil, wordMarkers[0], wordMarkers[right])
+        guard node.value(kAXStringForTextMarkerRangeParameterizedAttribute, prefix) as? String == String(text[..<part.upperBound]) else { return nil }
+        func box(from start: AXTextMarker) -> CGRect? {
+            let slice = AXTextMarkerRangeCreate(nil, start, wordMarkers[right])
+            guard node.value(kAXStringForTextMarkerRangeParameterizedAttribute, slice) as? String == expected,
+                  let box = node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, slice),
+                  Placement.fitsWord(box, range: word) else { return nil }
+            return box
+        }
+        if let rect = box(from: wordMarkers[left]) { return rect }
+        // At a link or code boundary Chrome may give the same position two different text markers.
+        var startMarker = wordMarkers[right]
+        for _ in left..<right {
+            guard let previous = node.marker(kAXPreviousTextMarkerForTextMarkerParameterizedAttribute, startMarker) else { return nil }
+            startMarker = previous
+        }
+        return box(from: startMarker)
+    }
+
     func reset() {
         tracked = nil
         trackedRange = nil
         trackedText = nil
         trackedMarker = nil
+        wordMarkers.removeAll()
     }
 
     private func visibleLine(_ text: String, in endpoints: [AXUIElement?], viewport: CGRect) -> Capture? {

@@ -29,11 +29,11 @@ enum Example: String, CaseIterable {
 
 struct Trial: NSViewRepresentable {
     let example: Example
-    let onTranslate: (Passage, CGRect) -> Void
+    let onTranslate: (Passage, CGRect, SourceLocator?) -> Void
 
     final class ReadingView: NSTextView {
         var target = NSRange()
-        var translate: ((Passage, CGRect) -> Void)?
+        var translate: ((Passage, CGRect, SourceLocator?) -> Void)?
 
         override func mouseDown(with event: NSEvent) {
             super.mouseDown(with: event)
@@ -55,9 +55,14 @@ struct Trial: NSViewRepresentable {
         }
 
         private func translateRange(_ selected: NSRange) {
-            guard let input = Passage(text: string, range: selected) else { return }
+            guard let input = Passage(text: string, range: selected), !input.selection.isEmpty else { return }
+            let start = (string as NSString).range(of: input.selection, range: selected).location
             setSelectedRange(selected)
-            translate?(input, firstRect(forCharacterRange: selected, actualRange: nil))
+            translate?(input, firstRect(forCharacterRange: selected, actualRange: nil)) { [weak self] word in
+                guard let self, window?.isVisible == true, selectedRange() == selected,
+                      Passage(text: string, range: selected) == input else { return nil }
+                return firstRect(forCharacterRange: NSRange(location: start + word.location, length: word.length), actualRange: nil)
+            }
         }
     }
 

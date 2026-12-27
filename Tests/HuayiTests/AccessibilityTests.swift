@@ -12,7 +12,7 @@ import AppKit
     let bubble = Bubble()
     let frame = NSScreen.screens[0].frame
     let benchmark = ProcessInfo.processInfo.environment["HUAYI_BENCHMARK"] == "1"
-    for mode in ["native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
+    for mode in ["sentence", "sentenceWeb", "sentenceReverseWeb", "native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
         let process = Process()
         let output = Pipe()
         process.standardOutput = output
@@ -23,7 +23,7 @@ import AppKit
         let data = output.fileHandleForReading.readDataToEndOfFile()
         let point = try JSONDecoder().decode(CGPoint.self, from: data)
         let reader = SelectionReader()
-        let delayed = mode != "native" && mode != "web"
+        let delayed = mode != "native" && mode != "web" && !mode.hasPrefix("sentence")
         let deadline = ContinuousClock.now + .milliseconds(145)
         try await Task.sleep(for: .milliseconds(delayed ? 25 : 250))
         let capture = await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame,
@@ -31,6 +31,23 @@ import AppKit
         if mode == "clearedWeb" {
             #expect(capture == nil)
             #expect(await !reader.unchanged())
+            continue
+        }
+        if mode.hasPrefix("sentence") {
+            let source = try #require(capture?.passage.selection)
+            try #require(source == "The ship left port before the server opened port 443.")
+            let first = (source as NSString).range(of: "port")
+            let second = (source as NSString).range(of: "port", options: .backwards)
+            let a = try #require(await reader.bounds(for: first, in: source))
+            let b = try #require(await reader.bounds(for: second, in: source))
+            #expect(a.maxX < b.minX)
+            #expect(a.width > 10 && b.width > 10)
+            if mode.hasSuffix("Web") { #expect(a.contains(point)) }
+            #expect(await reader.unchanged())
+            #expect(await reader.bounds(for: first, in: "different text") == nil)
+            #expect(await reader.bounds(for: NSRange(location: -1, length: 4), in: source) == nil)
+            await reader.reset()
+            #expect(await reader.bounds(for: first, in: source) == nil)
             continue
         }
         #expect(capture?.passage.selection == "port")
@@ -78,7 +95,7 @@ import AppKit
             bubble.show(translation, selection: rect, pointer: CGPoint(x: rect.midX, y: rect.midY))
             defer { bubble.hide() }
             #expect(bubble.panel.isVisible && bubble.panel.accessibilityLabel() == "港口")
-            #expect(!bubble.panel.isKeyWindow && bubble.panel.ignoresMouseEvents)
+            #expect(!bubble.panel.isKeyWindow && !bubble.panel.ignoresMouseEvents)
             #expect(!bubble.panel.frame.intersects(rect))
             #expect(await reader.unchanged())
             #expect(clipboard == NSPasteboard.general.changeCount)

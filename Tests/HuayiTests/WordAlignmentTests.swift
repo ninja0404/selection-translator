@@ -1,0 +1,50 @@
+import Foundation
+import Testing
+@testable import Huayi
+
+@Test func matchingKeepsWholeWordsAndRejectsAmbiguousPositions() throws {
+    let pair = WordAlignment(source: "🛳️ port and port", translation: "端口和港口")
+    #expect(pair.originals.map(\.text) == ["port", "and", "port"])
+    #expect(pair.originals.first?.range.location == 4)
+    #expect(pair.originalPhrase("port") == nil)
+    #expect(pair.originalPhrase("or") == nil)
+    #expect(pair.originalPhrase("airport") == nil)
+    let phrase = WordAlignment(source: "I went to the bank to deposit money.", translation: "我去银行存钱。")
+    #expect(phrase.originalPhrase("deposit money") == (phrase.source as NSString).range(of: "deposit money"))
+    #expect(phrase.originalPhrase("posit money") == nil)
+}
+
+@Test func alignmentKeepsSentenceOffsets() throws {
+    let source = "The test is ready. Open TCP port 443."
+    let result = "测试就绪。打开 TCP 端口 443。"
+    let pairs = WordAlignment.sentences(source: source, translation: result)
+    try #require(pairs.count == 2)
+    let target = try #require(pairs[1].translated.first { $0.text == "TCP" })
+    #expect(target.range == (result as NSString).range(of: "TCP"))
+    #expect(pairs[1].directMatch(target) == (source as NSString).range(of: "TCP"))
+    let single = WordAlignment(source: "port", translation: "港口")
+    #expect(single.directMatch(try #require(single.translated.first)) == NSRange(location: 0, length: 4))
+}
+
+@Test(.enabled(if: Weights.installed)) func realWordAlignment() async throws {
+    let engine = LocalTranslator()
+    for (source, result, terms) in [
+        ("Added horizontal scrolling with the mouse for wide tables and code blocks", "为宽表格和代码块添加了鼠标水平滚动功能。",
+         ["鼠标": "mouse", "宽": "wide", "表格": "tables", "和": "and", "代码": "code", "块": "blocks", "水平": "horizontal", "滚动": "scrolling"]),
+        ("The ship left port before the server opened port 443.", "该船在服务器开启端口 443 之前离开了港口。",
+         ["船": "ship", "港口": "port", "端口": "port", "服务器": "server"]),
+        ("このアプリは頻繁に落ちる。", "这个应用经常崩溃。", ["应用": "アプリ", "崩溃": "落ちる"]),
+        ("Run claude --version to check your installed version.", "运行 claude --version 以检查已安装的版本。", ["运行": "Run", "检查": "check"])
+    ] {
+        let sentence = WordAlignment(source: source, translation: result)
+        let matcher = WordMatcher()
+        for (term, original) in terms {
+            let range = (result as NSString).range(of: term)
+            let expected = (source as NSString).range(of: original, options: term == "端口" ? .backwards : [])
+            let word = try #require(sentence.translated.first { $0.range == range })
+            let found = try await matcher.original(for: word, in: sentence, using: engine)
+            #expect(found == expected, "\(term) · \(sentence.translated.map(\.text))")
+        }
+    }
+    await engine.unload()
+}

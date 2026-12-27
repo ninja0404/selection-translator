@@ -163,7 +163,7 @@ import AppKit
     let focus = NSApp.keyWindow
     bubble.show("端口", selection: rect, pointer: rect.origin)
     #expect(bubble.panel.isVisible)
-    #expect(bubble.panel.ignoresMouseEvents)
+    #expect(!bubble.panel.ignoresMouseEvents)
     #expect(!bubble.panel.isKeyWindow)
     #expect(NSApp.keyWindow === focus)
     #expect((48...100).contains(bubble.panel.frame.width))
@@ -244,7 +244,7 @@ import AppKit
     #expect(document.bounds.height > scroll.contentSize.height)
     #expect(scroll.documentVisibleRect.minY < 1)
     bubble.show("端口", selection: rect, pointer: rect.origin)
-    #expect(panel.ignoresMouseEvents)
+    #expect(!panel.ignoresMouseEvents)
     #expect(panel.frame.height <= 68)
 }
 

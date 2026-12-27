@@ -212,7 +212,7 @@ struct SettingsRowStyle: ButtonStyle {
 
 struct TrialCard: View {
     @Binding var sample: Example
-    let onTranslate: (Passage, CGRect) -> Void
+    let onTranslate: (Passage, CGRect, SourceLocator?) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var segment
 

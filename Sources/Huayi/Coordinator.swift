@@ -27,7 +27,11 @@ final class Coordinator {
             self?.handle(event)
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel, .keyDown]) { [weak self] event in
-            guard let self, event.window !== self.bubble.panel else { return event }
+            guard let self else { return event }
+            if event.window === self.bubble.panel {
+                if event.type == .scrollWheel { self.bubble.hover?.clear() }
+                return event
+            }
             if event.type == .scrollWheel { self.handle(event) }
             else { self.cancel() }
             return event
@@ -96,6 +100,7 @@ final class Coordinator {
 
     func scroll(x: CGFloat, y: CGFloat, precise: Bool) {
         guard down == nil, attempt != nil || bubble.panel.isVisible else { return }
+        bubble.hover?.clear()
         let pointsPerUnit: CGFloat = precise ? 1 : 16
         scrollOffset.x += x * pointsPerUnit
         scrollOffset.y += y * pointsPerUnit
@@ -171,7 +176,13 @@ final class Coordinator {
                 if !Task.isCancelled { cancel() }
                 return
             }
-            await present(passage, rect: rect, pointer: pointer)
+            let source = passage.selection
+            await present(passage, rect: rect, pointer: pointer) { [reader] range in
+                guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                      let bounds = await reader.bounds(for: range, in: source),
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
+                return Placement.flip(bounds, desktopTop: top)
+            }
         }
     }
 
@@ -208,10 +219,10 @@ final class Coordinator {
         }
     }
 
-    func example(_ input: Passage, rect: CGRect) {
+    func example(_ input: Passage, rect: CGRect, locate: SourceLocator? = nil) {
         cancel()
         guard prefs.ready else { prefs.notice = "请先准备好翻译引擎"; return }
-        attempt = Task { await present(input, rect: rect, pointer: CGPoint(x: rect.midX, y: rect.minY)) }
+        attempt = Task { await present(input, rect: rect, pointer: CGPoint(x: rect.midX, y: rect.minY), locate: locate) }
     }
 
     func recognize(pid: pid_t, area: CGRect) {
@@ -253,7 +264,7 @@ final class Coordinator {
         }
     }
 
-    private func present(_ input: Passage, rect: CGRect, pointer: CGPoint, autoDismiss: Bool = false) async {
+    private func present(_ input: Passage, rect: CGRect, pointer: CGPoint, autoDismiss: Bool = false, locate: SourceLocator? = nil) async {
         guard !Task.isCancelled else { return }
         let pending = scheduleProgress(rect: rect, pointer: pointer)
         defer { pending.cancel() }
@@ -271,7 +282,10 @@ final class Coordinator {
                 cache[input] = (result, .now + .seconds(120))
                 if expiry == nil { expireCache() }
             }
-            bubble.show(result, selection: rect, pointer: pointer, selectionOnly: !input.hasContext)
+            let hover = locate.map {
+                WordHover(source: input.selection, translation: result, engine: prefs.installed ? engine : nil, locate: $0)
+            }
+            bubble.show(result, selection: rect, pointer: pointer, selectionOnly: !input.hasContext, hover: hover)
             if input.hasContext { log.debug("bubble: translated with context") }
             else { log.debug("bubble: translated selection only") }
             readingSelection = !autoDismiss

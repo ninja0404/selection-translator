@@ -108,7 +108,7 @@ import Testing
     }
     for sample in Example.allCases {
         var captured: Passage?
-        let view = Trial(example: sample) { text, _ in captured = text }.frame(width: 330, height: 64)
+        let view = Trial(example: sample) { text, _, _ in captured = text }.frame(width: 330, height: 64)
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: host.fittingSize),
                               styleMask: [.borderless], backing: .buffered, defer: false)

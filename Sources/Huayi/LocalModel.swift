@@ -15,7 +15,7 @@ actor LocalTranslator {
     private var session: Session?
     private var eviction: Task<Void, Never>?
 
-    func translate(_ input: Passage) throws -> String {
+    private func activeSession() throws -> Session {
         try Task.checkCancellation()
         if session == nil { session = try Session() }
         eviction?.cancel()
@@ -24,6 +24,15 @@ actor LocalTranslator {
             if !Task.isCancelled { await self?.unload() }
         }
         guard let session else { throw TranslationError("模型未就绪") }
+        return session
+    }
+
+    func reverse(_ prompt: String) throws -> String {
+        try activeSession().generate(prompt, limit: 20)
+    }
+
+    func translate(_ input: Passage) throws -> String {
+        let session = try activeSession()
         let source = input.selection
         let length = source.utf16.count
         if length >= 2, length <= 80, input.marked.utf16.count <= 360,

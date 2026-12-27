@@ -5,7 +5,7 @@ import WebKit
     let mode = CommandLine.arguments.dropFirst().first ?? "native"
     let window = NSWindow(contentRect: CGRect(x: 180, y: 200, width: 540, height: 180),
                           styleMask: [.titled], backing: .buffered, defer: false)
-    let source = "The ship is waiting for clearance to dock.\nThe port is open.\nWe can sail."
+    let sentence = " The ship left port before the server opened port 443."
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         window.title = "划译 · 取词测试"
@@ -18,18 +18,19 @@ import WebKit
             view.loadHTMLString("""
               <html><body style="font: 18px -apple-system">
               <p>The ship is waiting for clearance to dock.</p>
-              <p>The <span id="word">port</span> is open.</p>
+              \(mode.hasPrefix("sentence") ? #"<p id="word"> The ship left <b>port</b> before the server opened <code>port</code> 443.</p>"# : #"<p>The <span id="word">port</span> is open.</p>"#)
               <p>We can sail.</p>
               </body></html>
               """, baseURL: nil)
         } else {
             let view = NSTextView(frame: window.contentView!.bounds)
             view.font = .systemFont(ofSize: 17)
-            view.string = source
+            let selected = mode == "sentence" ? sentence : "port"
+            view.string = mode == "sentence" ? "🛳️\n" + sentence : "The ship is waiting for clearance to dock.\nThe port is open.\nWe can sail."
             window.contentView = view
             window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(view)
-            let range = (source as NSString).range(of: "port")
+            let range = (view.string as NSString).range(of: selected)
             if mode == "delayed" {
                 view.setSelectedRange(NSRange(location: range.location, length: 0))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
@@ -56,8 +57,9 @@ import WebKit
             if (\(mode == "partialWeb")) selection.setBaseAndExtent(word.firstChild, 0, word.firstChild, 2);
             if (\(mode == "web" || mode == "clearedWeb")) selection.selectAllChildren(word);
             if (\(mode == "clearedWeb")) setTimeout(() => selection.removeAllRanges(), \(delay));
+            else if (\(mode == "sentenceReverseWeb")) selection.setBaseAndExtent(word.lastChild, word.lastChild.length, word.firstChild, 1);
             else if (\(mode != "web")) setTimeout(() => selection.selectAllChildren(word), \(delay));
-            const rect = word.getBoundingClientRect();
+            const rect = (word.querySelector('b') || word).getBoundingClientRect();
             [rect.x,rect.y,rect.width,rect.height];
             """) { values, _ in
                 guard let values = values as? [Double] else { exit(1) }
