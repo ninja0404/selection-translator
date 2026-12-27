@@ -37,7 +37,7 @@ struct WordAlignment: Sendable {
         translated = Self.tokens(translation.text, unit: .word, offset: translation.range.location)
     }
 
-    private static func tokens(_ text: String, unit: NLTokenUnit, offset: Int = 0) -> [Word] {
+    static func tokens(_ text: String, unit: NLTokenUnit, offset: Int = 0) -> [Word] {
         let tokenizer = NLTokenizer(unit: unit)
         tokenizer.string = text
         return tokenizer.tokens(for: text.startIndex..<text.endIndex).compactMap {
@@ -63,7 +63,7 @@ struct WordAlignment: Sendable {
               let name = Locale(identifier: "zh-Hans").localizedString(forLanguageCode: language.rawValue),
               let position = Range(local, in: translation) else { return nil }
         let marked = translation.replacingCharacters(in: position, with: "【\(word.text)】")
-        return "【背景信息】\n\(source)\n\(marked)\n\n请结合背景信息将以下文本翻译为\(name)，只输出原文中对应的单词或短语。\n【待翻译文本】\n\(word.text)"
+        return "【背景信息】\n\(marked)\n\(source)\n\n请结合背景信息将以下文本翻译为\(name)。\n【待翻译文本】\n\(word.text)"
     }
 
     func originalPhrase(_ term: String) -> NSRange? {
@@ -106,23 +106,29 @@ struct WordAlignment: Sendable {
 }
 
 actor WordMatcher {
-    private var resolved: [NSRange: NSRange] = [:]
-    private var missing = Set<NSRange>()
+    private var resolved: [NSRange: [NSRange]] = [:]
     private var forward: [NSRange: String] = [:]
 
-    func original(for word: WordAlignment.Word, in sentence: WordAlignment, using engine: LocalTranslator?) async throws -> NSRange? {
+    func originals(for word: WordAlignment.Word, in sentence: WordAlignment, using engine: LocalTranslator?) async throws -> [NSRange] {
         try Task.checkCancellation()
-        if let direct = resolved[word.range] ?? sentence.directMatch(word) { return direct }
-        guard let engine, !missing.contains(word.range),
-              sentence.translated.filter({ $0.text == word.text }).count == 1 else { return nil }
-        guard let prompt = sentence.reversePrompt(for: word) else { return nil }
+        if let hit = resolved[word.range] { return hit }
+        if let direct = sentence.directMatch(word) { return [direct] }
+        guard let engine, let prompt = sentence.reversePrompt(for: word) else { return [] }
+        let matches = try await resolve(word, in: sentence, engine: engine, prompt: prompt)
+        try Task.checkCancellation()
+        resolved[word.range] = matches
+        return matches
+    }
+
+    private func resolve(_ word: WordAlignment.Word, in sentence: WordAlignment, engine: LocalTranslator, prompt: String) async throws -> [NSRange] {
         let term = try await engine.reverse(prompt)
-        if let match = sentence.originalPhrase(term) {
-            resolved[word.range] = match
-            return match
+        if let match = sentence.originalPhrase(term) { return [match] }
+        let repeated = sentence.originals.filter { $0.text.caseInsensitiveCompare(term) == .orderedSame }
+        if (2...4).contains(repeated.count), sentence.translated.filter({ $0.text == word.text }).count >= repeated.count {
+            return repeated.map(\.range)
         }
         let candidates = sentence.candidates(for: term)
-        guard candidates.count <= 28, sentence.source.utf16.count <= 360 else { return nil }
+        guard candidates.count <= 28, sentence.source.utf16.count <= 360 else { return [] }
         var matches = [NSRange]()
         for original in candidates {
             try Task.checkCancellation()
@@ -131,8 +137,6 @@ actor WordMatcher {
             }
             if forward[original.range] == word.text { matches.append(original.range) }
         }
-        guard matches.count == 1 else { missing.insert(word.range); return nil }
-        resolved[word.range] = matches[0]
-        return matches[0]
+        return matches.count == 1 ? matches : []
     }
 }

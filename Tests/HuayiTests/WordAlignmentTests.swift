@@ -42,9 +42,29 @@ import Testing
             let range = (result as NSString).range(of: term)
             let expected = (source as NSString).range(of: original, options: term == "端口" ? .backwards : [])
             let word = try #require(sentence.translated.first { $0.range == range })
-            let found = try await matcher.original(for: word, in: sentence, using: engine)
-            #expect(found == expected, "\(term) · \(sentence.translated.map(\.text))")
+            let found = try await matcher.originals(for: word, in: sentence, using: engine)
+            #expect(found == [expected], "\(term) · \(sentence.translated.map(\.text))")
         }
     }
+    await engine.unload()
+}
+
+@Test(.enabled(if: Weights.installed)) func repeatedTermsInBrowserSentence() async throws {
+    let noticeSource = "Added a notice when you resume a conversation in a terminal while it’s still open in the desktop app or another terminal, because the two can’t see each other’s work"
+    let noticeTranslation = "新增提示：当您在终端中恢复对话时，而该对话在桌面应用或其他终端中仍处于打开状态，则会出现提示，因为这两个终端无法看到彼此的工作内容。"
+    let engine = LocalTranslator()
+    let sentence = WordAlignment(source: noticeSource, translation: noticeTranslation)
+    let matcher = WordMatcher()
+    let expected = ["提示": "notice", "终端": "terminal", "对话": "conversation", "恢复": "resume",
+                    "桌面": "desktop", "应用": "app", "工作": "work"]
+    var count = 0
+    for word in sentence.translated {
+        guard let original = expected[word.text] else { continue }
+        let matches = try await matcher.originals(for: word, in: sentence, using: engine)
+        let ranges = sentence.originals.filter { $0.text == original }.map(\.range)
+        #expect(matches == ranges, "\(word.text) · \(word.range.location)")
+        count += 1
+    }
+    #expect(count == 11)
     await engine.unload()
 }

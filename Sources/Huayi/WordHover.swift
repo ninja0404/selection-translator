@@ -13,7 +13,7 @@ final class WordHover {
     private var lookup: Task<Void, Never>?
     private(set) var active: NSRange?
     private weak var label: HoverText?
-    private(set) var overlay: NSPanel?
+    private(set) var overlays: [NSPanel] = []
 
     init(source: String, translation: String, engine: LocalTranslator?, locate: @escaping SourceLocator) {
         self.source = source
@@ -30,15 +30,23 @@ final class WordHover {
             guard let word = sentence.translated.first(where: { $0.range.contains(index) }) else { continue }
             active = word.range
             label = view
+            view.highlight(word.range, matched: false)
             lookup = Task { [weak self] in
                 guard let self else { return }
                 do {
-                    guard let range = try await matcher.original(for: word, in: sentence, using: engine),
-                          !Task.isCancelled, let rect = await locate(range), !Task.isCancelled,
-                          Placement.fitsWord(rect, range: range),
-                          NSScreen.screens.contains(where: { $0.frame.contains(rect) }) else { return }
+                    let ranges = try await matcher.originals(for: word, in: sentence, using: engine)
+                    guard !ranges.isEmpty, !Task.isCancelled else { return }
+                    var boxes: [CGRect] = []
+                    for range in ranges {
+                        let rect = await locate(range)
+                        try Task.checkCancellation()
+                        guard let rect, Placement.fitsWord(rect, range: range),
+                              NSScreen.screens.contains(where: { $0.frame.contains(rect) }) else { continue }
+                        boxes.append(rect)
+                    }
+                    guard !boxes.isEmpty else { return }
                     label?.highlight(word.range)
-                    show(rect)
+                    for (index, rect) in boxes.enumerated() { show(rect, at: index) }
                 } catch is CancellationError {
                 } catch {
                     SelectionReader.log.debug("bubble: word alignment unavailable")
@@ -54,17 +62,17 @@ final class WordHover {
         label?.highlight(nil)
         label = nil
         active = nil
-        if let overlay, overlay.isVisible { overlay.orderOut(nil) }
+        for overlay in overlays where overlay.isVisible { overlay.orderOut(nil) }
     }
 
     func cancel() {
         clear()
-        overlay = nil
+        overlays.removeAll()
     }
 
-    private func show(_ rect: CGRect) {
+    private func show(_ rect: CGRect, at index: Int) {
         let frame = rect.insetBy(dx: -2, dy: -1)
-        if overlay == nil {
+        if index == overlays.count {
             let panel = NSPanel(contentRect: frame, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
             panel.level = .floating
             panel.ignoresMouseEvents = true
@@ -75,10 +83,10 @@ final class WordHover {
             panel.animationBehavior = .none
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
             panel.contentView = SourceHighlight(frame: CGRect(origin: .zero, size: frame.size))
-            overlay = panel
+            overlays.append(panel)
         }
-        overlay?.setFrame(frame, display: true)
-        overlay?.orderFrontRegardless()
+        overlays[index].setFrame(frame, display: true)
+        overlays[index].orderFrontRegardless()
     }
 }
 
@@ -110,6 +118,7 @@ final class HoverText: NSView {
     private let container = NSTextContainer()
     private let hover: WordHover?
     private var selected: NSRange?
+    private var tracking: Task<Void, Never>?
 
     init(text: String, short: Bool, hover: WordHover?) {
         self.hover = hover
@@ -148,10 +157,13 @@ final class HoverText: NSView {
         layoutManager.drawGlyphs(forGlyphRange: range, at: .zero)
     }
 
-    func highlight(_ range: NSRange?) {
+    func highlight(_ range: NSRange?, matched: Bool = true) {
         if let selected { layoutManager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: selected) }
         selected = range
-        if let range { layoutManager.addTemporaryAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.35), forCharacterRange: range) }
+        if let range {
+            let color = matched ? NSColor.systemYellow.withAlphaComponent(0.35) : NSColor.controlAccentColor.withAlphaComponent(0.15)
+            layoutManager.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
+        }
         needsDisplay = true
     }
 
@@ -168,6 +180,27 @@ final class HoverText: NSView {
         hover?.move(to: character(at: convert(event.locationInWindow, from: nil)), in: self)
     }
 
-    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
-    override func mouseExited(with event: NSEvent) { hover?.clear() }
+    override func mouseEntered(with event: NSEvent) {
+        mouseMoved(with: event)
+        tracking?.cancel()
+        tracking = Task { [weak self] in
+            var previous = event.locationInWindow
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(40))
+                guard !Task.isCancelled, let self, let window, window.isVisible else { return }
+                let position = window.mouseLocationOutsideOfEventStream
+                guard position != previous else { continue }
+                previous = position
+                let local = convert(position, from: nil)
+                guard visibleRect.contains(local) else { hover?.clear(); return }
+                hover?.move(to: character(at: local), in: self)
+            }
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        tracking?.cancel()
+        tracking = nil
+        hover?.clear()
+    }
 }

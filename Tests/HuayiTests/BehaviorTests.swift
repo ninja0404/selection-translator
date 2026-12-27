@@ -147,6 +147,15 @@ import AppKit
     let input = ScreenText.augment("port", at: line.rect, lines: lines)
     #expect(input.before.contains("The") && input.after.contains("open"))
     #expect(!ScreenText.augment("port", at: line.rect, lines: [line,line]).hasContext)
+    let source = "The port is open."
+    let boxes = try ScreenText.wordBoxes(in: source, lines: lines)
+    let port = try #require(boxes[(source as NSString).range(of: "port")])
+    #expect(port.intersects(line.rect) && port.width < line.rect.width / 2)
+    #expect(try ScreenText.wordBoxes(in: "port", lines: [line, line]).isEmpty)
+    #expect(try ScreenText.wordBoxes(in: "The port is closed", lines: lines).isEmpty)
+    let wrapped = source + "\n" + source
+    let repeated = try ScreenText.wordBoxes(in: wrapped, lines: [line, line])
+    #expect(repeated[(wrapped as NSString).range(of: "port", options: .backwards)] == port)
 }
 
 @Test @MainActor func bubbleBoundsAndCancellation() async throws {

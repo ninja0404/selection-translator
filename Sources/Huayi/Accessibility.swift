@@ -90,6 +90,9 @@ actor SelectionReader {
     private var trackedMarker: AXTextMarkerRange?
     private var trackedText: String?
     private var wordMarkers: [AXTextMarker] = []
+    private var endpoints: [AXUIElement?] = []
+    private var wordViewport = CGRect.zero
+    private var recognition: (frame: CGRect, task: Task<[NSRange: CGRect], Error>)?
 
     static func matches(_ bounds: CGRect, at point: CGPoint, dragStart: CGPoint?) -> Bool {
         let nearby = bounds.insetBy(dx: -32, dy: -24)
@@ -239,6 +242,8 @@ actor SelectionReader {
             trackedMarker = mark
             wordMarkers = orderedMark.map { [AXTextMarkerRangeCopyStartMarker($0)] } ?? []
             trackedText = raw
+            endpoints = [hit, anchor]
+            wordViewport = viewport
             best = Capture(passage: passage, bounds: rect ?? best?.bounds)
             if passage.hasContext || pages.isEmpty { break }
         }
@@ -289,7 +294,7 @@ actor SelectionReader {
         return trackedRange != nil
     }
 
-    func bounds(for word: NSRange, in selection: String) -> CGRect? {
+    func bounds(for word: NSRange, in selection: String, screenPID: pid_t? = nil) async -> CGRect? {
         guard word.location >= 0, word.length > 0, word.location <= selection.utf16.count - word.length,
               let token = Range(word, in: selection), let node = tracked, compareSelection(on: node) == true else { return nil }
         let text = trackedText ?? trackedMarker.flatMap { node.value(kAXStringForTextMarkerRangeParameterizedAttribute, $0) as? String }
@@ -297,7 +302,32 @@ actor SelectionReader {
         guard let text, text.trimmingCharacters(in: .whitespacesAndNewlines) == selection,
               let start = text.range(of: selection)?.lowerBound else { return nil }
         let offset = start.utf16Offset(in: text) + word.location
-        let expected = String(selection[token])
+        if let box = textBounds(on: node, word: word, offset: offset, text: text, expected: String(selection[token])) {
+            return box
+        }
+        guard !Task.isCancelled, let pid = screenPID,
+              let frame = visibleLine(selection, in: endpoints, viewport: wordViewport)?.bounds,
+              frame.width <= 1600, frame.height <= 600 else { return nil }
+        if recognition?.frame != frame {
+            recognition?.task.cancel()
+            recognition = (frame, Task.detached(priority: .userInitiated) {
+                let boxes = try await ScreenText.wordBoxes(pid: pid, region: frame, selection: selection)
+                SelectionReader.log.debug("selection: local word positions \(boxes.count)")
+                return boxes
+            })
+        }
+        do {
+            guard let boxes = try await recognition?.task.value,
+                  !Task.isCancelled, tracked === node, compareSelection(on: node) == true,
+                  visibleLine(selection, in: endpoints, viewport: wordViewport)?.bounds == frame else { return nil }
+            return boxes[word]
+        } catch {
+            if !Task.isCancelled { Self.log.debug("selection: local word positions unavailable") }
+            return nil
+        }
+    }
+
+    private func textBounds(on node: AXUIElement, word: NSRange, offset: Int, text: String, expected: String) -> CGRect? {
         if let range = trackedRange, range.length == text.utf16.count {
             let slice = NSRange(location: range.location + offset, length: word.length)
             if node.string(in: slice) == expected, let box = node.bounds(slice), Placement.fitsWord(box, range: word) { return box }
@@ -337,6 +367,9 @@ actor SelectionReader {
         trackedText = nil
         trackedMarker = nil
         wordMarkers.removeAll()
+        endpoints.removeAll()
+        recognition?.task.cancel()
+        recognition = nil
     }
 
     private func visibleLine(_ text: String, in endpoints: [AXUIElement?], viewport: CGRect) -> Capture? {

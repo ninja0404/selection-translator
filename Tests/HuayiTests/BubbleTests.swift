@@ -97,7 +97,7 @@ import Testing
     try await Task.sleep(for: .milliseconds(10))
     try moveInside(text, to: http.location)
     try await Task.sleep(for: .milliseconds(120))
-    let overlay = try #require(hover.overlay)
+    let overlay = try #require(hover.overlays.first)
     #expect(overlay.isVisible && overlay.ignoresMouseEvents && !overlay.isKeyWindow)
     #expect(overlay.frame.insetBy(dx: 2, dy: 1) == second)
     #expect(hover.active == http)
@@ -117,9 +117,37 @@ import Testing
     try moveInside(text, to: tcp.location)
     bubble.hide()
     try await Task.sleep(for: .milliseconds(105))
-    #expect(!overlay.isVisible && hover.overlay == nil)
+    #expect(!overlay.isVisible && hover.overlays.isEmpty)
 }
 
+
+@Test(.enabled(if: Weights.installed)) @MainActor func repeatedSourceOverlaysDisappearTogether() async throws {
+    _ = NSApplication.shared
+    let source = "The terminal opens another terminal."
+    let result = "这个终端打开另一个终端。"
+    let engine = LocalTranslator()
+    let bubble = Bubble()
+    defer { bubble.hide() }
+    let rect = CGRect(x: 250, y: 380, width: 280, height: 20)
+    let hover = WordHover(source: source, translation: result, engine: engine) { word in
+        guard (source as NSString).substring(with: word) == "terminal" else { return nil }
+        return CGRect(x: rect.minX + CGFloat(word.location) * 7, y: rect.minY, width: 56, height: 20)
+    }
+    bubble.show(result, selection: rect, pointer: rect.origin, hover: hover)
+    bubble.panel.contentView?.layoutSubtreeIfNeeded()
+    let view = try #require(translationView(bubble.panel.contentView))
+    try moveInside(view, to: (result as NSString).range(of: "终端").location)
+    let deadline = ContinuousClock.now + .seconds(4)
+    while hover.overlays.isEmpty && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    try #require(hover.overlays.count == 2)
+    #expect(hover.overlays.allSatisfy { $0.isVisible && $0.ignoresMouseEvents && !$0.isKeyWindow })
+    #expect(hover.overlays[0].frame.maxX < hover.overlays[1].frame.minX)
+    try moveInside(view, to: result.utf16.count - 1)
+    #expect(hover.overlays.allSatisfy { !$0.isVisible })
+    await engine.unload()
+}
 
 @Test @MainActor func translatedTextTracksVisibleLinesAfterScroll() async throws {
     _ = NSApplication.shared
@@ -142,7 +170,7 @@ import Testing
     try moveInside(view, to: target.location)
     try await Task.sleep(for: .milliseconds(65))
     #expect(hover.active == target)
-    #expect(hover.overlay?.isVisible == true)
+    #expect(hover.overlays.first?.isVisible == true)
     if let folder = ProcessInfo.processInfo.environment["HUAYI_PREVIEW"] {
         let image = try #require(root.bitmapImageRepForCachingDisplay(in: root.bounds))
         root.cacheDisplay(in: root.bounds, to: image)

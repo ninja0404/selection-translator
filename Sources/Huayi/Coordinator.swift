@@ -177,9 +177,10 @@ final class Coordinator {
                 return
             }
             let source = passage.selection
+            let screenPID = prefs.engine == .local && prefs.ocr ? pid : nil
             await present(passage, rect: rect, pointer: pointer) { [reader] range in
                 guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-                      let bounds = await reader.bounds(for: range, in: source),
+                      let bounds = await reader.bounds(for: range, in: source, screenPID: screenPID),
                       NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
                 return Placement.flip(bounds, desktopTop: top)
             }

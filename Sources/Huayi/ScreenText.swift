@@ -1,14 +1,34 @@
 import AppKit
+import NaturalLanguage
 import ScreenCaptureKit
 import Vision
 
 enum ScreenText {
     struct Line {
-        let text: String
-        let rect: CGRect
+        let candidate: VNRecognizedText
+        let crop: CGRect
+        let box: CGRect
+
+        var text: String { candidate.string }
+        var rect: CGRect { screenRect(box) }
+
+        func screenRect(_ box: CGRect) -> CGRect {
+            CGRect(x: crop.minX + box.minX * crop.width, y: crop.minY + (1 - box.maxY) * crop.height,
+                   width: box.width * crop.width, height: box.height * crop.height)
+        }
     }
 
     static func read(pid: pid_t, region: CGRect, anchor: CGRect?, selection: String?) async throws -> Passage {
+        let lines = try await capture(pid: pid, region: region)
+        if let selection, let anchor {
+            return augment(selection, at: anchor, lines: lines)
+        }
+        guard !lines.isEmpty else { throw TranslationError("框选范围内未识别到文字") }
+        return Passage(lines.map(\.text).joined(separator: "\n"))
+    }
+
+    private static func capture(pid: pid_t, region: CGRect, level: VNRequestTextRecognitionLevel = .accurate) async throws -> [Line] {
+        try Task.checkCancellation()
         guard CGPreflightScreenCaptureAccess() else { throw TranslationError("请先允许划译录屏") }
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         try Task.checkCancellation()
@@ -29,26 +49,46 @@ enum ScreenText {
         let shot = try await SCScreenshotManager.captureScreenshot(contentFilter: filter, configuration: config)
         guard let image = shot.sdrImage else { throw TranslationError("无法取得窗口图像") }
         try Task.checkCancellation()
-        let lines = try recognize(image, crop: crop)
-        if let selection, let anchor {
-            return augment(selection, at: anchor, lines: lines)
-        }
-        guard !lines.isEmpty else { throw TranslationError("框选范围内未识别到文字") }
-        return Passage(lines.map(\.text).joined(separator: "\n"))
+        return try recognize(image, crop: crop, level: level)
     }
 
-    static func recognize(_ image: CGImage, crop: CGRect) throws -> [Line] {
+    static func recognize(_ image: CGImage, crop: CGRect, level: VNRequestTextRecognitionLevel = .accurate) throws -> [Line] {
         let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["en-US", "ja-JP", "zh-Hans"]
-        request.automaticallyDetectsLanguage = true
+        request.recognitionLevel = level
+        request.recognitionLanguages = level == .fast ? ["en-US"] : ["en-US", "ja-JP", "zh-Hans"]
+        request.automaticallyDetectsLanguage = level == .accurate
         try VNImageRequestHandler(cgImage: image).perform([request])
         return (request.results ?? []).compactMap { observation in
             guard let candidate = observation.topCandidates(1).first, candidate.confidence >= 0.4 else { return nil }
-            let box = observation.boundingBox
-            return Line(text: candidate.string, rect: CGRect(x: crop.minX + box.minX * crop.width,
-                        y: crop.minY + (1 - box.maxY) * crop.height, width: box.width * crop.width, height: box.height * crop.height))
+            return Line(candidate: candidate, crop: crop, box: observation.boundingBox)
         }
+    }
+
+    static func wordBoxes(pid: pid_t, region: CGRect, selection: String) async throws -> [NSRange: CGRect] {
+        let english = NLLanguageRecognizer.dominantLanguage(for: selection) == .english
+        let lines = try await capture(pid: pid, region: region.insetBy(dx: -6, dy: -4), level: english ? .fast : .accurate)
+        try Task.checkCancellation()
+        return try wordBoxes(in: selection, lines: lines)
+    }
+
+    static func wordBoxes(in selection: String, lines: [Line]) throws -> [NSRange: CGRect] {
+        let source = WordAlignment.tokens(selection, unit: .word)
+        let found = lines.flatMap { line in
+            WordAlignment.tokens(line.text, unit: .word).map { (line, $0) }
+        }
+        func key(_ word: WordAlignment.Word) -> String {
+            word.text.replacingOccurrences(of: "’", with: "'").lowercased()
+        }
+        guard !source.isEmpty else { return [:] }
+        let matches = found.map { key($0.1) }.ranges(of: source.map(key))
+        guard matches.count == 1, let match = matches.first else { return [:] }
+        var boxes = [NSRange: CGRect]()
+        for (original, (line, word)) in zip(source, found[match]) {
+            guard let range = Range(word.range, in: line.text),
+                  let box = try line.candidate.boundingBox(for: range) else { continue }
+            boxes[original.range] = line.screenRect(box.boundingBox).integral
+        }
+        return boxes
     }
 
     static func augment(_ selection: String, at anchor: CGRect, lines: [Line]) -> Passage {
