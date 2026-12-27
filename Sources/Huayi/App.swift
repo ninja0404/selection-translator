@@ -55,12 +55,16 @@ final class Huayi: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = main
     }
 
-    @objc private func workspaceChanged() {
+    @objc private func workspaceChanged(_ notification: Notification) {
+        overlay?.orderOut(nil)
+        overlay = nil
+        if notification.name == NSWorkspace.didActivateApplicationNotification, NSEvent.pressedMouseButtons & 1 != 0 {
+            controller.applicationActivated(pressedAt: Coordinator.mouseLocation)
+            return
+        }
         controller.cancel()
         prefs.refresh()
         updateIcon()
-        overlay?.orderOut(nil)
-        overlay = nil
     }
 
     private func updateIcon() {

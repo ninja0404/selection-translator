@@ -3,6 +3,7 @@ import OSLog
 
 @MainActor
 final class Coordinator {
+    static let globalEvents: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .otherMouseDown, .scrollWheel]
     let prefs: Preferences
     let bubble = Bubble()
     let engine = LocalTranslator()
@@ -22,8 +23,7 @@ final class Coordinator {
     init(_ prefs: Preferences) { self.prefs = prefs }
 
     func start() {
-        let events: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .otherMouseDown, .scrollWheel]
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: Self.globalEvents) { [weak self] event in
             self?.handle(event)
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel, .keyDown]) { [weak self] event in
@@ -71,8 +71,27 @@ final class Coordinator {
         attempt = nil
         validation?.cancel()
         validation = nil
-        bubble.hide()
+        if bubble.panel.isVisible { bubble.hide() }
         Task { await reader.reset() }
+    }
+
+    func beginSelection(at point: CGPoint) {
+        cancel()
+        down = point
+    }
+
+    static var mouseLocation: CGPoint {
+        Placement.flip(NSEvent.mouseLocation, desktopTop: NSScreen.screens.first?.frame.maxY ?? 0)
+    }
+
+    func applicationActivated(pressedAt point: CGPoint) {
+        beginSelection(at: down ?? point)
+    }
+
+    func dragOrigin(endingAt point: CGPoint) -> CGPoint? {
+        defer { down = nil }
+        guard let down, hypot(point.x - down.x, point.y - down.y) >= 3 else { return nil }
+        return down
     }
 
     func scroll(x: CGFloat, y: CGFloat, precise: Bool) {
@@ -90,26 +109,20 @@ final class Coordinator {
         case .scrollWheel:
             scroll(x: event.scrollingDeltaX, y: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas)
             return
-        case .leftMouseDragged:
-            guard down == nil else { return }
-            log.debug("selection: drag without initial press")
         case .leftMouseDown, .leftMouseUp: break
         default: cancel(); return
         }
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        let point = event.cgEvent?.location ?? Placement.flip(NSEvent.mouseLocation, desktopTop: top)
-        if event.type != .leftMouseUp {
-            cancel()
-            down = point
+        let point = event.cgEvent?.location ?? Self.mouseLocation
+        if event.type == .leftMouseDown {
+            beginSelection(at: point)
             return
         }
-        let origin = down
-        down = nil
+        let origin = dragOrigin(endingAt: point)
         let manual = event.modifierFlags.contains(.option)
-        let isDrag = origin.map { hypot(point.x-$0.x, point.y-$0.y) >= 3 } ?? false
-        guard isDrag || event.clickCount >= 2,
+        guard origin != nil || event.clickCount >= 2,
               let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier,
               prefs.permits(id, manual: manual) else { return }
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
         let pointer = Placement.flip(point, desktopTop: top)
         guard Access.allowed(id) else {
             log.debug("selection: target not authorized")
@@ -125,7 +138,7 @@ final class Coordinator {
         attempt = Task {
             try? await Task.sleep(for: .milliseconds(25))
             guard isCurrent(pid, copied) else { return }
-            guard let capture = await reader.read(pid: pid, point: point, dragStart: isDrag ? origin : nil,
+            guard let capture = await reader.read(pid: pid, point: point, dragStart: origin,
                                                   manual: manual, screen: screen, retryAt: deadline) else {
                 if !Task.isCancelled { log.debug("selection: no text") }
                 if manual && !Task.isCancelled { message("没有读到可用选区", at: pointer) }
@@ -231,13 +244,18 @@ final class Coordinator {
         }
     }
 
-    private func present(_ input: Passage, rect: CGRect, pointer: CGPoint, autoDismiss: Bool = false) async {
-        guard !Task.isCancelled else { return }
-        let pending = Task {
+    func scheduleProgress(rect: CGRect, pointer: CGPoint) -> Task<Void, Never> {
+        let expected = sequence
+        return Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(230))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, let self, sequence == expected else { return }
             bubble.show("翻译中…", selection: rect, pointer: pointer, waiting: true)
         }
+    }
+
+    private func present(_ input: Passage, rect: CGRect, pointer: CGPoint, autoDismiss: Bool = false) async {
+        guard !Task.isCancelled else { return }
+        let pending = scheduleProgress(rect: rect, pointer: pointer)
         defer { pending.cancel() }
         do {
             let result: String

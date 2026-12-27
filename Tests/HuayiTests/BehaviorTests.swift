@@ -55,6 +55,37 @@ import AppKit
     #expect(throws: TranslationError.self) { try Router.parse(Data(valid.replacingOccurrences(of: "stop", with: "length").utf8), status: 200) }
 }
 
+@Test @MainActor func dragObservesOnlyPressAndRelease() {
+    let events: [NSEvent.EventTypeMask] = [.leftMouseDown] + Array(repeating: .leftMouseDragged, count: 1_000) + [.leftMouseUp]
+    let observed = events.filter { Coordinator.globalEvents.contains($0) }
+    #expect(observed.count == 2)
+    #expect(observed.first == .leftMouseDown && observed.last == .leftMouseUp)
+    #expect(!Coordinator.globalEvents.contains(.mouseMoved))
+}
+
+@Test @MainActor func dragSurvivesClickToActivate() {
+    _ = NSApplication.shared
+    let controller = Coordinator(Preferences())
+    defer { controller.cancel() }
+    let start = CGPoint(x: 519, y: 550)
+    let moved = CGPoint(x: 552, y: 550)
+    let end = CGPoint(x: 1132, y: 550)
+    controller.beginSelection(at: start)
+    controller.applicationActivated(pressedAt: moved)
+    #expect(controller.dragOrigin(endingAt: end) == start)
+    #expect(controller.dragOrigin(endingAt: end) == nil)
+
+    controller.applicationActivated(pressedAt: moved)
+    #expect(controller.dragOrigin(endingAt: start) == moved)
+    controller.beginSelection(at: start)
+    controller.cancel()
+    #expect(controller.dragOrigin(endingAt: end) == nil)
+    controller.beginSelection(at: start)
+    #expect(controller.dragOrigin(endingAt: CGPoint(x: 521, y: 550)) == nil)
+    controller.beginSelection(at: start)
+    #expect(controller.dragOrigin(endingAt: CGPoint(x: 522, y: 550)) == start)
+}
+
 @Test func sentenceSelectionInTrailingWhitespace() {
     let bounds = CGRect(x: 519, y: 540, width: 421, height: 22)
     let start = CGPoint(x: 519, y: 550)
@@ -150,6 +181,19 @@ import AppKit
     #expect(!state.permits("com.1password.1password", manual: true))
     state.excluded["com.apple.Safari"] = "Safari"
     #expect(!state.permits("com.apple.Safari", manual: true))
+}
+
+@Test @MainActor func newDragSuppressesPreviousProgress() async {
+    _ = NSApplication.shared
+    let controller = Coordinator(Preferences())
+    defer { controller.cancel() }
+    let rect = CGRect(x: 250, y: 368, width: 30, height: 18)
+    controller.bubble.show("端口", selection: rect, pointer: rect.origin)
+    let previous = controller.scheduleProgress(rect: rect, pointer: rect.origin)
+    controller.beginSelection(at: rect.origin)
+    #expect(!controller.bubble.panel.isVisible)
+    await previous.value
+    #expect(!controller.bubble.panel.isVisible)
 }
 
 @Test @MainActor func scrollDismissesOnlyAfterNetMovement() {

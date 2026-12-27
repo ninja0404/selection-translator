@@ -144,8 +144,10 @@ actor SelectionReader {
 
     private func scan(_ app: AXUIElement, point: CGPoint, dragStart: CGPoint?, manual: Bool, screen: CGRect) -> Reading? {
         let focused = app.element(kAXFocusedUIElementAttribute)
+        guard !Task.isCancelled else { return nil }
         var hit: AXUIElement?
         let status = AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit)
+        guard !Task.isCancelled else { return nil }
         var anchor: AXUIElement?
         if let dragStart {
             AXUIElementCopyElementAtPosition(app, Float(dragStart.x), Float(dragStart.y), &anchor)
