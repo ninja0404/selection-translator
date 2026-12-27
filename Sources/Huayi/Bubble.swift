@@ -12,10 +12,12 @@ enum Placement {
     static func frame(size: CGSize, selection: CGRect, pointer: CGPoint, screen: CGRect) -> CGRect {
         let safe = screen.insetBy(dx: 10, dy: 10)
         let w = min(size.width, safe.width)
-        let h = min(size.height, safe.height)
-        let x = min(max(safe.minX, (selection.width > 430 ? pointer.x : selection.midX) - w/2), safe.maxX - w)
-        let below = min(selection.minY - 10, pointer.y - 15) - h
+        let bottom = min(selection.minY - 10, pointer.y - 15)
         let above = max(selection.maxY + 10, pointer.y + 18)
+        let room = max(bottom - safe.minY, safe.maxY - above)
+        let h = min(size.height, 300, floor(screen.height * 0.4), max(96, floor(room)))
+        let x = min(max(safe.minX, (selection.width > 430 ? pointer.x : selection.midX) - w/2), safe.maxX - w)
+        let below = bottom - h
         let y: CGFloat
         if below >= safe.minY {
             y = below
@@ -33,33 +35,45 @@ struct BubbleBody: View {
     let selectionOnly: Bool
     let waiting: Bool
     let failed: Bool
+    private var short: Bool { text.count <= 12 && !text.contains("\n") }
+
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            if waiting { ProgressView().controlSize(.small) }
-            if failed { Image(systemName: "exclamationmark.circle").foregroundStyle(.orange) }
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: 10) {
+            if waiting {
+                ProgressView().controlSize(.small).frame(height: 18)
+            } else if failed {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .foregroundStyle(.orange).font(.system(size: 15)).frame(height: 18)
+            } else {
+                Capsule().fill(LinearGradient(colors: [.teal, .blue], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 3, height: 16).padding(.top, 3)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 5) {
                 Text(verbatim: text)
-                    .font(.system(size: waiting || failed ? 13 : 16, weight: text.count <= 12 ? .medium : .regular))
-                    .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: waiting || failed ? 13 : (short ? 17 : 15), weight: short ? .medium : .regular))
+                    .lineSpacing(5).fixedSize(horizontal: false, vertical: true)
                 if selectionOnly && !failed && !waiting {
-                    Text("仅选区").font(.caption2).foregroundStyle(.secondary)
+                    Text("仅选区").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
-        .padding(.horizontal, 15).padding(.vertical, 10)
+        .padding(.leading, 13).padding(.trailing, 16).padding(.vertical, short ? 11 : 14)
     }
 }
 
 private final class BubbleSurface: NSView {
+    static let radius: CGFloat = 14
     override var isOpaque: Bool { false }
 
     override func draw(_ dirtyRect: NSRect) {
         let stroke = 1 / (window?.backingScaleFactor ?? 1)
         let inset = stroke / 2
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: 13, yRadius: 13)
-        NSColor.windowBackgroundColor.withAlphaComponent(1).setFill()
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: Self.radius, yRadius: Self.radius)
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        (dark ? NSColor(srgbRed: 0.15, green: 0.16, blue: 0.19, alpha: 1) : .white).setFill()
         path.fill()
-        NSColor.labelColor.withAlphaComponent(0.13).setStroke()
+        NSColor.labelColor.withAlphaComponent(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? 0.6 : 0.16).setStroke()
         path.lineWidth = stroke
         path.stroke()
     }
@@ -83,7 +97,7 @@ final class Bubble {
 
     func show(_ text: String, selection: CGRect, pointer: CGPoint, selectionOnly: Bool = false, waiting: Bool = false, failed: Bool = false) {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else { return }
-        let maxWidth = min(460, screen.visibleFrame.width - 32)
+        let maxWidth = min(420, screen.visibleFrame.width - 32)
         let view = BubbleBody(text: text, selectionOnly: selectionOnly, waiting: waiting, failed: failed)
         let ideal = NSHostingView(rootView: view.fixedSize()).fittingSize.width
         let host = NSHostingView(rootView: view.frame(width: min(maxWidth, ceil(ideal)), alignment: .leading).fixedSize(horizontal: false, vertical: true))
@@ -95,10 +109,13 @@ final class Bubble {
             let scroll = NSScrollView(frame: surface.bounds)
             scroll.drawsBackground = false
             scroll.wantsLayer = true
-            scroll.layer?.cornerRadius = 13
+            scroll.layer?.cornerRadius = BubbleSurface.radius
             scroll.layer?.masksToBounds = true
             scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            scroll.scrollerStyle = .overlay
             scroll.documentView = host
+            scroll.contentView.scroll(to: .zero)
             surface.addSubview(scroll)
             panel.ignoresMouseEvents = false
         } else {

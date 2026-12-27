@@ -227,6 +227,27 @@ import AppKit
     #expect(!bubble.panel.isVisible)
 }
 
+@Test @MainActor func longTranslationKeepsSelectionInView() throws {
+    _ = NSApplication.shared
+    let screen = try #require(NSScreen.main).visibleFrame
+    let rect = CGRect(x: screen.midX, y: screen.midY, width: 72, height: 20)
+    let bubble = Bubble()
+    defer { bubble.hide() }
+    bubble.show(String(repeating: "选中的文字需要保留在视野中。", count: 95), selection: rect, pointer: rect.origin)
+    let panel = bubble.panel
+    #expect(!panel.frame.intersects(rect))
+    #expect(screen.contains(panel.frame))
+    #expect(panel.frame.height <= screen.height * 0.4)
+    #expect(!panel.isKeyWindow && !panel.ignoresMouseEvents)
+    let scroll = try #require(panel.contentView?.subviews.first as? NSScrollView)
+    let document = try #require(scroll.documentView)
+    #expect(document.bounds.height > scroll.contentSize.height)
+    #expect(scroll.documentVisibleRect.minY < 1)
+    bubble.show("端口", selection: rect, pointer: rect.origin)
+    #expect(panel.ignoresMouseEvents)
+    #expect(panel.frame.height <= 68)
+}
+
 @Test @MainActor func transparentBubbleCorners() throws {
     _ = NSApplication.shared
     let bubble = Bubble()

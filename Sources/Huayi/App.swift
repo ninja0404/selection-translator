@@ -45,6 +45,9 @@ final class Huayi: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func installAppMenu() {
         let main = NSMenu()
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "设置与试读…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         appMenu.addItem(withTitle: "退出划译", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         main.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = appMenu
         let edit = NSMenu(title: "编辑")
@@ -77,15 +80,20 @@ final class Huayi: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prefs.refresh()
         sourceApp = NSWorkspace.shared.frontmostApplication
         menu.removeAllItems()
-        menu.addItem(withTitle: prefs.status, action: nil, keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: prefs.enabled ? "暂停划译" : "继续划译", action: #selector(toggle), keyEquivalent: "").target = self
-        if prefs.engine == .local && prefs.ocr && prefs.enabled && prefs.installed {
-            menu.addItem(withTitle: "框选翻译…", action: #selector(pickRegion), keyEquivalent: "").target = self
+        func command(_ title: String, _ symbol: String, _ action: Selector, key: String = "") {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.target = self
         }
-        menu.addItem(withTitle: "设置与试读…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(.sectionHeader(title: prefs.status))
+        command(prefs.enabled ? "暂停划译" : "继续划译", prefs.enabled ? "pause.circle" : "play.circle", #selector(toggle))
+        if prefs.engine == .local && prefs.ocr && prefs.enabled && prefs.installed {
+            command("框选翻译…", "text.viewfinder", #selector(pickRegion))
+        }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "退出划译", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        command("设置与试读…", "gearshape", #selector(openSettings), key: ",")
+        let quit = menu.addItem(withTitle: "退出划译", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
     }
 
     @objc private func toggle() { prefs.enabled.toggle() }
@@ -113,6 +121,7 @@ final class Huayi: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let window = NSWindow(contentRect: CGRect(origin: .zero, size: view.fittingSize),
                                   styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
             window.title = "划译"
+            window.backgroundColor = .settingsCanvas
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isMovableByWindowBackground = false

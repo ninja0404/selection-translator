@@ -5,9 +5,11 @@ import AppKit
 @Test(.enabled(if: Weights.installed)) func localExamples() async throws {
     let engine = LocalTranslator()
     let examples: [(Passage, [String])] = [
+        (try #require(Passage(text: Example.harbor.text, range: Example.harbor.range)), ["港口"]),
+        (try #require(Passage(text: Example.server.text, range: Example.server.range)), ["端口"]),
+        (try #require(Passage(text: Example.japanese.text, range: Example.japanese.range)), ["崩溃", "闪退"]),
         (Passage("port", before: "The ship is waiting for clearance to dock.\nThe ", after: " is open."), ["港口"]),
         (Passage("port", before: "The ", after: " is open.\nThe server is accepting TCP connections on 8080."), ["端口"]),
-        (Passage("落ちる", before: "このアプリは頻繁に", after: "。\nアップデートしてから起動できない。"), ["崩溃", "闪退"]),
         (Passage("port", before: "The ship left ", after: " before the server opened port 443."), ["港口"]),
         (Passage("port", before: "The ship left port before the server opened ", after: " 443."), ["端口"]),
         (Passage("手紙", before: "彼から", after: "が届きました。"), ["信件","信","来信"]),

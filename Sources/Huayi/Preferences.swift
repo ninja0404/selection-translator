@@ -42,11 +42,16 @@ final class Preferences: ObservableObject {
     }
 
     var ready: Bool { engine == .local ? installed : hasKey }
-    var status: String {
-        if !enabled { return "已暂停" }
+    var setupIssue: String? {
         if !ready { return engine == .local ? "需要下载模型" : "需要配置密钥" }
         if !trusted { return "需要授权读取选区" }
         if engine == .router && cloudApps.isEmpty { return "请选择允许云端翻译的应用" }
+        return nil
+    }
+
+    var status: String {
+        if !enabled { return "已暂停" }
+        if let setupIssue { return setupIssue }
         return engine == .local ? "本地翻译已开启" : "免费云端翻译已开启"
     }
 
