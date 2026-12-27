@@ -2,6 +2,20 @@ import Foundation
 import Testing
 @testable import Huayi
 
+@Test func glossaryKeepsIndividualWordOffsets() async throws {
+    let original = "The plan changed. We prefer banked resets to daily resets."
+    let translated = "方案变了。我们更喜欢可累积的重置次数，而非每日重置。"
+    let sentence = try #require(WordAlignment.sentences(source: original, translation: translated).last)
+    let matcher = WordMatcher(sentence, using: nil)
+    for (word, source) in [("累积", "banked"), ("重置", "resets"), ("次数", "resets")] {
+        let target = try #require(sentence.translated.first { $0.text == word })
+        let match = try await matcher.match(for: target)
+        #expect(match?.source == [(original as NSString).range(of: source)])
+    }
+    let daily = try #require(sentence.translated.last { $0.text == "重置" })
+    #expect(try await matcher.match(for: daily) == nil)
+}
+
 @Test func matchingKeepsWholeWordsAndRejectsAmbiguousPositions() throws {
     let pair = WordAlignment(source: "🛳️ port and port", translation: "端口和港口")
     #expect(pair.originals.map(\.text) == ["port", "and", "port"])

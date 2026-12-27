@@ -10,9 +10,11 @@ struct Passage: Hashable, Codable, Sendable {
     var marked: String { before + "【" + selection + "】" + after }
 
     init(_ selection: String, before: String = "", after: String = "") {
-        self.selection = selection.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.before = Self.nearby(before, reverse: true)
-        self.after = Self.nearby(after, reverse: false)
+        let start = selection.firstIndex(where: { !$0.isWhitespace }) ?? selection.endIndex
+        let end = selection.lastIndex(where: { !$0.isWhitespace }).map { selection.index(after: $0) } ?? start
+        self.selection = String(selection[start..<end])
+        self.before = Self.nearby(before + selection[..<start], reverse: true)
+        self.after = Self.nearby(selection[end...] + after, reverse: false)
     }
 
     init?(unique selection: String, in line: String) {

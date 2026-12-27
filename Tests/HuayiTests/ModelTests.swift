@@ -2,6 +2,51 @@ import Testing
 import AppKit
 @testable import Huayi
 
+@Test func glossaryDependsOnTheSelectedWordsAndTheirUse() {
+    for text in ["The bank resets its transfer limits.", "She banked her paycheck.", "The plane banked left.",
+                 "Online banking messages are encrypted.", "The AI service rotates access tokens.", "The AI project burned tokens on-chain.",
+                 "Unused password reset tokens expire.", "We banked reset tokens for authentication."] {
+        #expect(TranslationTerm.selected(in: Passage(text)).isEmpty, "\(text)")
+    }
+    let input = Passage("banked", before: "🪙 We prefer ", after: " credits over coupons.")
+    #expect(TranslationTerm.selected(in: input).map(\.target) == ["可累积的"])
+    let padded = Passage(" banked ", before: "🪙 We prefer", after: "credits over coupons.")
+    #expect(padded == input)
+    #expect(TranslationTerm.selected(in: padded) == TranslationTerm.selected(in: input))
+    #expect(TranslationTerm.selected(in: Passage("BANKED  RESETS")).map(\.target) == ["可累积的重置次数"])
+    #expect(TranslationTerm.selected(in: Passage("tokens", before: "The LLM consumed ")).map(\.target) == ["token"])
+    #expect(TranslationTerm.selected(in: Passage("daily", before: "Allow banked requests instead of ")).isEmpty)
+}
+
+@Test func usageHintsStayWithTheSelectedOccurrences() {
+    let text = "🧭 The bank resets daily. We can bank unused credits or choose banked resets."
+    let input = Passage(text, before: "We have 33 banked resets. ", after: "\n872 replies")
+    let guided = TranslationTerm.guide(text, with: TranslationTerm.selected(in: input))
+    #expect(guided.text == "🧭 The bank resets daily. We can accumulate unused credits or choose rollover resets.")
+    #expect(!guided.glossary.contains("33") && !guided.glossary.contains("872"))
+    #expect(input.selection == text)
+}
+
+@Test(.enabled(if: Weights.installed)) func accumulatedUsageAndFinancialTerms() async throws {
+    let engine = LocalTranslator()
+    let quota = "I'd prefer banked resets instead of daily resets. We shouldn't have to burn tokens before the next reset."
+    for passage in [Passage(quota), Passage(quota, after: "\n872 replies"), Passage("banked resets"),
+                    Passage("I wish we could bank our unused credits."), Passage("Can we bank these resets instead?"),
+                    Passage("banked", before: "Unused requests can be ", after: " for the next billing period.")] {
+        let result = try await engine.translate(passage)
+        #expect(["累计", "结转", "累积", "攒", "留到", "保留", "存起来"].contains(where: result.contains), "\(result)")
+        #expect(!["银行", "代币", "872", "回复"].contains(where: result.contains), "\(result)")
+        if passage.selection == quota { #expect(result.contains("重置") && result.contains("token"), "\(result)") }
+    }
+    let financial = try await engine.translate(Passage("The bank resets its daily transfer limit at midnight."))
+    #expect(financial.contains("银行") && financial.contains("转账"))
+    let mixed = try await engine.translate(Passage("The bank resets each user's transfer limit. We also have 3 banked resets."))
+    #expect(mixed.contains("银行") && mixed.contains("转账") && mixed.contains("3") && mixed.contains("累积"), "\(mixed)")
+    let contrast = try await engine.translate(Passage("Our bank resets its limits monthly. We can bank unused resets."))
+    #expect(contrast.contains("银行") && contrast.contains("每月") && contrast.contains("累积"), "\(contrast)")
+    await engine.unload()
+}
+
 @Test(.enabled(if: Weights.installed)) func contextNeverExtendsTheSelection() async throws {
     let engine = LocalTranslator()
     let post = "The entire team has been working on this project for weeks. Thanks to everyone who helped."

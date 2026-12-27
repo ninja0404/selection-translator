@@ -359,8 +359,7 @@ actor SelectionReader {
         }
         guard let mark = trackedMarker, let part = Range(NSRange(location: offset, length: word.length), in: text) else { return nil }
         // Chromium's marker index can be relative to a single text node, even for a page-wide query.
-        let left = text.distance(from: text.startIndex, to: part.lowerBound)
-        let right = left + text[part].count
+        let right = text.distance(from: text.startIndex, to: part.upperBound)
         if wordMarkers.isEmpty {
             // A backwards selection can have valid bounds but report its trailing marker first.
             let start = AXTextMarkerRangeCopyStartMarker(mark)
@@ -379,22 +378,33 @@ actor SelectionReader {
         while wordMarkers.count <= right {
             guard let last = wordMarkers.last,
                   let next = node.marker(kAXNextTextMarkerForTextMarkerParameterizedAttribute, last),
-                  !CFEqual(last, next) else { return nil }
+                  !CFEqual(last, next) else { break }
             wordMarkers.append(next)
         }
-        let prefix = AXTextMarkerRangeCreate(nil, wordMarkers[0], wordMarkers[right])
-        guard node.value(kAXStringForTextMarkerRangeParameterizedAttribute, prefix) as? String == String(text[..<part.upperBound]) else { return nil }
+        func prefix(through index: Int) -> String? {
+            let span = AXTextMarkerRangeCreate(nil, wordMarkers[0], wordMarkers[index])
+            return node.value(kAXStringForTextMarkerRangeParameterizedAttribute, span) as? String
+        }
+        let expectedPrefix = String(text[..<part.upperBound])
+        var end = min(right, wordMarkers.count - 1)
+        guard let actualPrefix = prefix(through: end) else { return nil }
+        if actualPrefix != expectedPrefix {
+            // WebKit can advance over a soft wrap and a space in a single marker step.
+            end += right - actualPrefix.count
+            guard wordMarkers.indices.contains(end), prefix(through: end) == expectedPrefix else { return nil }
+        }
         func box(from start: AXTextMarker) -> CGRect? {
-            let slice = AXTextMarkerRangeCreate(nil, start, wordMarkers[right])
+            let slice = AXTextMarkerRangeCreate(nil, start, wordMarkers[end])
             guard node.value(kAXStringForTextMarkerRangeParameterizedAttribute, slice) as? String == expected,
                   let box = node.rect(kAXBoundsForTextMarkerRangeParameterizedAttribute, slice),
                   Placement.fitsWord(box, range: word) else { return nil }
             return box
         }
-        if let rect = box(from: wordMarkers[left]) { return rect }
+        let start = end - text[part].count
+        if start >= 0, let rect = box(from: wordMarkers[start]) { return rect }
         // At a link or code boundary Chrome may give the same position two different text markers.
-        var startMarker = wordMarkers[right]
-        for _ in left..<right {
+        var startMarker = wordMarkers[end]
+        for _ in text[part] {
             guard let previous = node.marker(kAXPreviousTextMarkerForTextMarkerParameterizedAttribute, startMarker) else { return nil }
             startMarker = previous
         }

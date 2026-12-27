@@ -41,21 +41,28 @@ actor LocalTranslator {
     }
 
     func translate(_ input: Passage) throws -> String {
-        let session = try activeSession()
+        try Task.checkCancellation()
         let source = input.selection
         let length = source.utf16.count
+        let terms = TranslationTerm.selected(in: input)
+        if let exact = terms.first(where: { $0.source == source }) { return exact.target }
+        let session = try activeSession()
+        let guided = TranslationTerm.guide(source, with: terms)
         if length >= 2, length <= 80, input.marked.utf16.count <= 360,
            input.before.localizedCaseInsensitiveContains(source) || input.after.localizedCaseInsensitiveContains(source) {
             let escape = { (s: String) in s.replacingOccurrences(of: "<", with: "＜").replacingOccurrences(of: ">", with: "＞") }
-            let tagged = escape(input.before) + "<t>" + escape(source) + "</t>" + escape(input.after)
-            let full = try session.generate("将以下文本翻译成简体中文，保留 HTML 标签，不要解释。\n\n" + tagged, limit: 600)
+            let tagged = escape(input.before) + "<t>" + escape(guided.text) + "</t>" + escape(input.after)
+            let full = try session.generate(guided.glossary + "将以下文本翻译成简体中文，保留 HTML 标签，不要解释。\n\n" + tagged, limit: 600)
             let parts = full.components(separatedBy: "<t>")
             guard parts.count == 2, let end = parts[1].range(of: "</t>"),
                   !parts[1][..<end.lowerBound].isEmpty else { throw IncompleteOutput(errorDescription: "无法定位重复词的译文，请选中完整短语") }
             return String(parts[1][..<end.lowerBound])
         }
         let prompt: String
-        if !input.hasContext {
+        if !terms.isEmpty {
+            let context = input.hasContext ? "【背景信息】\n上文：\(input.before)\n下文：\(input.after)\n" : ""
+            prompt = context + guided.glossary + "将以下文本翻译为简体中文，注意只需要输出翻译后的结果，不要额外解释：\n\n" + guided.text
+        } else if !input.hasContext {
             prompt = "将以下文本翻译成简体中文，只输出译文，不要解释。\n\n\(source)"
         } else if length <= 48 && isVerb(input) {
             prompt = "请根据语境「\(input.marked)」将下列动词翻译成简体中文，只输出动词的译文，不要解释：\n\n\(source)"

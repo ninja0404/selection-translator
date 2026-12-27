@@ -15,6 +15,14 @@ import WebKit
             window.contentView = view
             window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(view)
+            if mode == "wrappedWeb" {
+                view.loadHTMLString("""
+                  <html><body style="font: 16px -apple-system">
+                  <p id="word">We'd like to give users <b>banked</b> resets instead of daily ones. It should be possible to spend time with family without using all of the available tokens before the next reset.</p>
+                  <p>872 replies</p></body></html>
+                  """, baseURL: nil)
+                return
+            }
             view.loadHTMLString("""
               <html><body style="font: 18px -apple-system">
               <p>The ship is waiting for clearance to dock.</p>

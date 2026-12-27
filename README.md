@@ -26,6 +26,8 @@ macOS 菜单栏划词翻译工具。拖选一段外语或双击一个词，松�
 
 ## 翻译引擎
 
+本地翻译会结合词组和上下文区分部分英语用量术语。例如，额度管理里的 `banked resets` 指可累积的重置次数。只划 `banked` 时，需要读到它修饰的词才能确定这个含义。气泡上的「仅选区」表示没读到选区外的文字，选中的整句话仍会用于判断词义。
+
 默认使用 [腾讯 Hy-MT3 1.8B 的 Q4_K_M 权重](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) 和 [llama.cpp b13721](https://github.com/ggml-org/llama.cpp/releases/tag/b13721)。模型按需下载，校验 SHA-256 后放在 `~/Library/Application Support/SelectionTranslator/`，不打包进应用或提交到仓库。模型使用和再分发遵循发布方许可，框架的 MIT 许可随应用提供。
 
 可选用 OpenRouter。Key 由系统钥匙串保存。仅在选择该引擎并明确添加允许的应用后，才会把这些应用的选区和邻近文字发给 OpenRouter 与服务商。内置试读在此模式下也会发送相应示例。请求限定两个 Gemma 4 的 [免费变体](https://openrouter.ai/docs/guides/routing/model-variants/free)，将请求和输入输出价格上限设为零，禁止服务商回退，并要求拒绝数据收集。免费节点、限额和[数据保留政策](https://openrouter.ai/docs/guides/privacy/provider-logging)由平台和服务商决定。没有符合条件的节点时提示失败，不切到付费模型。

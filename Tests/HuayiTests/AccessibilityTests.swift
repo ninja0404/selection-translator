@@ -12,7 +12,7 @@ import AppKit
     let bubble = Bubble()
     let frame = NSScreen.screens[0].frame
     let benchmark = ProcessInfo.processInfo.environment["HUAYI_BENCHMARK"] == "1"
-    for mode in ["sentence", "sentenceWeb", "sentenceReverseWeb", "native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
+    for mode in ["sentence", "sentenceWeb", "sentenceReverseWeb", "wrappedWeb", "native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
         let process = Process()
         let output = Pipe()
         process.standardOutput = output
@@ -23,7 +23,7 @@ import AppKit
         let data = output.fileHandleForReading.readDataToEndOfFile()
         let point = try JSONDecoder().decode(CGPoint.self, from: data)
         let reader = SelectionReader()
-        let delayed = mode != "native" && mode != "web" && !mode.hasPrefix("sentence")
+        let delayed = mode != "native" && mode != "web" && mode != "wrappedWeb" && !mode.hasPrefix("sentence")
         let deadline = ContinuousClock.now + .milliseconds(145)
         try await Task.sleep(for: .milliseconds(delayed ? 25 : 250))
         let capture = await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame,
@@ -31,6 +31,15 @@ import AppKit
         if mode == "clearedWeb" {
             #expect(capture == nil)
             #expect(await !reader.unchanged())
+            continue
+        }
+        if mode == "wrappedWeb" {
+            let source = try #require(capture?.passage.selection)
+            let first = try #require(await reader.bounds(for: (source as NSString).range(of: "banked"), in: source))
+            let last = try #require(await reader.bounds(for: (source as NSString).range(of: "tokens"), in: source))
+            #expect(first.contains(point) && last.minY > first.maxY)
+            #expect(last.width > 15 && last.width < 100)
+            #expect(await reader.unchanged())
             continue
         }
         if mode.hasPrefix("sentence") {

@@ -93,6 +93,25 @@ struct WordAlignment: Sendable {
         return uniqueOriginal(word.text)
     }
 
+    func glossaryMatches() -> [NSRange: NSRange] {
+        var matches: [NSRange: NSRange] = [:]
+        for term in TranslationTerm.selected(in: Passage(source)) {
+            guard let span = originalPhrase(term.source) else { continue }
+            let words = originals.filter { span.contains($0.range.location) }
+            let hits = translation.ranges(of: term.target)
+            guard words.count == term.parts.count, hits.count == 1 else { continue }
+            var offset = translationOffset + NSRange(hits[0], in: translation).location
+            for (original, part) in zip(words, term.parts) {
+                let end = offset + part.utf16.count
+                for word in translated where word.range.location >= offset && word.range.upperBound <= end {
+                    matches[word.range] = original.range
+                }
+                offset = end
+            }
+        }
+        return matches
+    }
+
     private func uniqueOriginal(_ term: String) -> NSRange? {
         let matches = originals.filter { $0.text.caseInsensitiveCompare(term) == .orderedSame }
         return matches.count == 1 ? matches[0].range : nil
@@ -233,6 +252,7 @@ actor WordMatcher {
     let sentence: WordAlignment
     let engine: LocalTranslator?
     lazy var classes = sentence.lexicalClasses()
+    private lazy var glossary = sentence.glossaryMatches()
     var markerScores: [MarkerRequest: [Float]] = [:]
     var terms: [Int: String] = [:]
     var phrases: [NSRange: String] = [:]
@@ -251,7 +271,7 @@ actor WordMatcher {
     func match(for word: WordAlignment.Word) async throws -> WordMatch? {
         try Task.checkCancellation()
         guard let index = sentence.translated.firstIndex(where: { $0.range == word.range }) else { return nil }
-        if let direct = sentence.directMatch(word) { return WordMatch(target: word.range, source: [direct]) }
+        if let direct = sentence.directMatch(word) ?? glossary[word.range] { return WordMatch(target: word.range, source: [direct]) }
         guard engine != nil, !missed.contains(index) else { return nil }
         if let hit = matches[index] { return hit }
         let result = try await alignWord(index)
@@ -264,7 +284,7 @@ actor WordMatcher {
         try Task.checkCancellation()
         guard sentence.translated.indices.contains(index) else { return [] }
         let word = sentence.translated[index]
-        if let direct = sentence.directMatch(word) { return [direct] }
+        if let direct = sentence.directMatch(word) ?? glossary[word.range] { return [direct] }
         guard let engine, let prompt = sentence.reversePrompt(for: word) else { return [] }
         if proposals[index] == nil {
             do {
