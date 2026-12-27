@@ -2,8 +2,29 @@ import Testing
 import AppKit
 @testable import Huayi
 
+@Test(.enabled(if: Weights.installed)) func contextNeverExtendsTheSelection() async throws {
+    let engine = LocalTranslator()
+    let post = "The entire team has been working on this project for weeks. Thanks to everyone who helped."
+    for after in [" 729 replies, 19 reposts", " 6 more days until the next reset.", "\n38 comments"] {
+        let result = try await engine.translate(Passage(post, after: after))
+        #expect(result.contains("团队") && result.contains("帮助"))
+        #expect(result.rangeOfCharacter(from: .decimalDigits) == nil)
+        #expect(!result.contains("回复") && !result.contains("重置") && !result.contains("评论"))
+    }
+    let message = "We received 37 replies yesterday. The total number of replies is now 38."
+    let result = try await engine.translate(Passage(message, before: "812 views\n", after: " 943 likes"))
+    #expect(result.contains("37") && result.contains("38"))
+    #expect(!result.contains("812") && !result.contains("943"))
+    await engine.unload()
+}
+
 @Test(.enabled(if: Weights.installed)) func localExamples() async throws {
     let engine = LocalTranslator()
+    let sentence = "The port is still open, and we need to make sure it stays that way."
+    let server = try await engine.translate(Passage(sentence, before: "The server accepts TCP connections.\n"))
+    let harbor = try await engine.translate(Passage(sentence, after: "\nThe ship awaits permission to dock."))
+    #expect(server.contains("端口") && !server.contains("TCP"))
+    #expect(harbor.contains("港口") && !harbor.contains("船"))
     let examples: [(Passage, [String])] = [
         (try #require(Passage(text: Example.harbor.text, range: Example.harbor.range)), ["港口"]),
         (try #require(Passage(text: Example.server.text, range: Example.server.range)), ["端口"]),
