@@ -239,12 +239,15 @@ actor SelectionReader {
         return hit == nil && (status == .notImplemented || status == .cannotComplete) ? .unavailable : .empty
     }
 
-    func unchanged() async -> Bool {
+    func unchanged(whileReading: Bool = false) async -> Bool {
         guard let node = tracked, !Task.isCancelled else { return false }
         if let matches = compareSelection(on: node) { return matches }
-        for attempt in 1...2 {
-            if attempt == 2 {
-                do { try await Task.sleep(for: .milliseconds(220)) } catch { return false }
+        let delays: [Duration] = whileReading
+            ? [.zero, .milliseconds(450), .milliseconds(850)]
+            : [.zero, .milliseconds(220)]
+        for delay in delays {
+            if delay > .zero {
+                do { try await Task.sleep(for: delay) } catch { return false }
             }
             guard !Task.isCancelled, tracked === node else { return false }
             Self.log.debug("selection: validation unavailable, checking again")

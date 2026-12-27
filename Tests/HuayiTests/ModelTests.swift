@@ -52,6 +52,8 @@ import AppKit
     while panel.accessibilityLabel() != "港口" && ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(35))
     }
+    try #require(panel.isVisible && panel.accessibilityLabel() == "港口")
+    try await Task.sleep(for: .seconds(10))
     #expect(panel.isVisible && panel.accessibilityLabel() == "港口")
     controller.example(try #require(Passage(text: Example.server.text, range: Example.server.range)), rect: rect)
     controller.cancel()

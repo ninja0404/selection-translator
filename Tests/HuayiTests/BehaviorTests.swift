@@ -152,6 +152,37 @@ import AppKit
     #expect(!state.permits("com.apple.Safari", manual: true))
 }
 
+@Test @MainActor func scrollDismissesOnlyAfterNetMovement() {
+    _ = NSApplication.shared
+    let controller = Coordinator(Preferences())
+    defer { controller.cancel() }
+    let anchor = CGRect(x: 250, y: 368, width: 30, height: 18)
+    let bubble = controller.bubble
+    bubble.show("端口", selection: anchor, pointer: anchor.origin)
+    for _ in 0..<8 {
+        controller.scroll(x: 0, y: 9, precise: true)
+        controller.scroll(x: 0, y: -9, precise: true)
+    }
+    controller.scroll(x: 0, y: 31, precise: true)
+    #expect(bubble.panel.isVisible)
+    controller.scroll(x: 0, y: 1, precise: true)
+    #expect(!bubble.panel.isVisible)
+
+    bubble.show("港口", selection: anchor, pointer: anchor.origin)
+    controller.scroll(x: 0, y: -1, precise: false)
+    #expect(bubble.panel.isVisible)
+    controller.cancel()
+    bubble.show("端口", selection: anchor, pointer: anchor.origin)
+    controller.scroll(x: 0, y: -1, precise: false)
+    #expect(bubble.panel.isVisible)
+    controller.scroll(x: 0, y: -1, precise: false)
+    #expect(!bubble.panel.isVisible)
+
+    bubble.show("端口", selection: anchor, pointer: anchor.origin)
+    controller.scroll(x: -32, y: 0, precise: true)
+    #expect(!bubble.panel.isVisible)
+}
+
 @Test @MainActor func transparentBubbleCorners() throws {
     _ = NSApplication.shared
     let bubble = Bubble()

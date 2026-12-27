@@ -38,6 +38,11 @@ import WebKit
             } else {
                 view.setSelectedRange(range)
             }
+            if mode == "deselected" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    view.setSelectedRange(NSRange(location: range.location, length: 0))
+                }
+            }
             ready(view.firstRect(forCharacterRange: range, actualRange: nil))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { exit(1) }

@@ -12,7 +12,7 @@ import AppKit
     let bubble = Bubble()
     let frame = NSScreen.screens[0].frame
     let benchmark = ProcessInfo.processInfo.environment["HUAYI_BENCHMARK"] == "1"
-    for mode in ["native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb"] {
+    for mode in ["native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
         let process = Process()
         let output = Pipe()
         process.standardOutput = output
@@ -38,21 +38,28 @@ import AppKit
         #expect(capture?.passage.after.contains("sail") == true)
         let anchor = try #require(capture?.bounds)
         #expect(await reader.unchanged())
+        if mode == "deselected" {
+            try await Task.sleep(for: .milliseconds(750))
+            #expect(await !reader.unchanged(whileReading: true))
+            continue
+        }
         let whitespace = CGPoint(x: anchor.maxX + 120, y: anchor.midY)
         let drag = await reader.read(pid: process.processIdentifier, point: whitespace, dragStart: point, manual: false, screen: frame)
         #expect(drag?.passage == capture?.passage, "Trailing whitespace in \(mode)")
         #expect(drag?.bounds == anchor)
         #expect(await reader.unchanged())
         if mode == "native" {
-            try #require(process.suspend())
-            let resume = Task {
-                try? await Task.sleep(for: .milliseconds(640))
-                return process.resume()
+            for (whileReading, pause) in [(false, 640), (true, 1450)] {
+                try #require(process.suspend())
+                let resume = Task {
+                    try? await Task.sleep(for: .milliseconds(pause))
+                    return process.resume()
+                }
+                let stillSelected = await reader.unchanged(whileReading: whileReading)
+                #expect(await resume.value)
+                #expect(stillSelected)
+                #expect(await reader.unchanged())
             }
-            let stillSelected = await reader.unchanged()
-            #expect(await resume.value)
-            #expect(stillSelected)
-            #expect(await reader.unchanged())
             let obsolete = Task {
                 await reader.read(pid: process.processIdentifier, point: whitespace, manual: false,
                                   screen: frame, retryAt: .now + .milliseconds(200))

@@ -11,6 +11,8 @@ final class Coordinator {
     private var monitor: Any?
     private var localMonitor: Any?
     private var down: CGPoint?
+    private var scrollOffset = CGPoint.zero
+    private var readingSelection = false
     private var attempt: Task<Void, Never>?
     private var validation: Task<Void, Never>?
     private var cache: [Passage: (String, ContinuousClock.Instant)] = [:]
@@ -25,7 +27,9 @@ final class Coordinator {
             self?.handle(event)
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel, .keyDown]) { [weak self] event in
-            if event.window !== self?.bubble.panel { self?.cancel() }
+            guard let self, event.window !== self.bubble.panel else { return event }
+            if event.type == .scrollWheel { self.handle(event) }
+            else { self.cancel() }
             return event
         }
         if monitor == nil { prefs.notice = "无法监听鼠标事件，请检查系统授权并重新启动划译" }
@@ -59,6 +63,8 @@ final class Coordinator {
 
     func cancel() {
         down = nil
+        scrollOffset = .zero
+        readingSelection = false
         guard attempt != nil || validation != nil || bubble.panel.isVisible else { return }
         sequence += 1
         attempt?.cancel()
@@ -69,12 +75,20 @@ final class Coordinator {
         Task { await reader.reset() }
     }
 
+    func scroll(x: CGFloat, y: CGFloat, precise: Bool) {
+        guard down == nil, attempt != nil || bubble.panel.isVisible else { return }
+        let pointsPerUnit: CGFloat = precise ? 1 : 16
+        scrollOffset.x += x * pointsPerUnit
+        scrollOffset.y += y * pointsPerUnit
+        guard hypot(scrollOffset.x, scrollOffset.y) >= 32 else { return }
+        log.debug("selection: scrolled")
+        cancel()
+    }
+
     private func handle(_ event: NSEvent) {
         switch event.type {
         case .scrollWheel:
-            guard down == nil, event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 else { return }
-            if attempt != nil { log.debug("selection: scrolled") }
-            cancel()
+            scroll(x: event.scrollingDeltaX, y: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas)
             return
         case .leftMouseDragged:
             guard down == nil else { return }
@@ -134,11 +148,16 @@ final class Coordinator {
                     return
                 }
             }
+            guard !Task.isCancelled else { return }
             guard TextPolicy.accepts(passage, manual: manual) else {
                 log.debug("selection: context filtered")
+                cancel()
                 return
             }
-            guard await isValid(pid, copied) else { return }
+            guard await isValid(pid, copied) else {
+                if !Task.isCancelled { cancel() }
+                return
+            }
             await present(passage, rect: rect, pointer: pointer)
         }
     }
@@ -149,7 +168,7 @@ final class Coordinator {
             log.debug("selection: foreground changed")
             return false
         }
-        guard NSPasteboard.general.changeCount == change else {
+        if !readingSelection && NSPasteboard.general.changeCount != change {
             log.debug("selection: clipboard changed")
             return false
         }
@@ -158,7 +177,7 @@ final class Coordinator {
 
     private func isValid(_ pid: pid_t, _ change: Int) async -> Bool {
         guard !Task.isCancelled else { return false }
-        let valid = await reader.unchanged()
+        let valid = await reader.unchanged(whileReading: readingSelection)
         guard isCurrent(pid, change) else { return false }
         if !valid { log.debug("selection: changed during validation") }
         return valid
@@ -167,7 +186,7 @@ final class Coordinator {
     private func watch(_ pid: pid_t, copied: Int) {
         validation = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(220))
+                try? await Task.sleep(for: .milliseconds(self?.readingSelection == true ? 600 : 220))
                 guard !Task.isCancelled, let self else { return }
                 let valid = await self.isValid(pid, copied)
                 if Task.isCancelled { return }
@@ -192,7 +211,7 @@ final class Coordinator {
                 let input = try await ScreenText.read(pid: pid, region: region, anchor: nil, selection: nil)
                 try Task.checkCancellation()
                 guard TextPolicy.accepts(input, manual: true) else { message("选区过长或包含敏感内容", at: point); return }
-                await present(input, rect: area, pointer: point)
+                await present(input, rect: area, pointer: point, autoDismiss: true)
             } catch {
                 if !Task.isCancelled { message(error.localizedDescription, at: point) }
             }
@@ -212,7 +231,7 @@ final class Coordinator {
         }
     }
 
-    private func present(_ input: Passage, rect: CGRect, pointer: CGPoint) async {
+    private func present(_ input: Passage, rect: CGRect, pointer: CGPoint, autoDismiss: Bool = false) async {
         guard !Task.isCancelled else { return }
         let pending = Task {
             try? await Task.sleep(for: .milliseconds(230))
@@ -237,7 +256,8 @@ final class Coordinator {
             bubble.show(result, selection: rect, pointer: pointer, selectionOnly: !input.hasContext)
             if input.hasContext { log.debug("bubble: translated with context") }
             else { log.debug("bubble: translated selection only") }
-            dismiss(after: min(60, max(8, 5 + result.count / 6)))
+            readingSelection = !autoDismiss
+            if autoDismiss { dismiss(after: min(60, max(8, 5 + result.count / 6))) }
         } catch {
             if !Task.isCancelled { message(error.localizedDescription, at: pointer) }
         }
