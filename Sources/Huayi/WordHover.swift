@@ -8,8 +8,7 @@ final class WordHover {
     private let translation: String
     private let engine: LocalTranslator?
     private let locate: SourceLocator
-    private lazy var sentences = WordAlignment.sentences(source: source, translation: translation)
-    private let matcher = WordMatcher()
+    private lazy var matchers = WordAlignment.sentences(source: source, translation: translation).map { WordMatcher($0, using: engine) }
     private var lookup: Task<Void, Never>?
     private(set) var active: NSRange?
     private weak var label: HoverText?
@@ -26,23 +25,24 @@ final class WordHover {
         if let index, active?.contains(index) == true { return }
         clear()
         guard let index else { return }
-        for sentence in sentences {
-            guard let word = sentence.translated.first(where: { $0.range.contains(index) }) else { continue }
+        for matcher in matchers {
+            guard let word = matcher.sentence.translated.first(where: { $0.range.contains(index) }) else { continue }
             active = word.range
             label = view
             view.highlight(word.range, matched: false)
             lookup = Task { [weak self] in
                 guard let self else { return }
                 do {
-                    let ranges = try await matcher.originals(for: word, in: sentence, using: engine)
-                    guard !ranges.isEmpty, !Task.isCancelled else { return }
+                    guard let match = try await matcher.match(for: word), !Task.isCancelled else { return }
                     var boxes: [CGRect] = []
-                    for range in ranges {
-                        boxes += try await fragments(of: range)
+                    for range in match.source {
+                        let fragments = try await fragments(of: range)
                         try Task.checkCancellation()
+                        guard !fragments.isEmpty else { return }
+                        boxes += fragments
                     }
                     guard !boxes.isEmpty else { return }
-                    label?.highlight(word.range)
+                    label?.highlight(match.target)
                     for (index, rect) in boxes.enumerated() { show(rect, at: index) }
                 } catch is CancellationError {
                 } catch {

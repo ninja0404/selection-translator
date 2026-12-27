@@ -63,7 +63,7 @@ import Testing
     #expect(NSPasteboard.general.changeCount == before)
 }
 
-@MainActor private func translationView(_ root: NSView?) -> HoverText? {
+@MainActor func translationView(_ root: NSView?) -> HoverText? {
     if let view = root as? HoverText { return view }
     for child in root?.subviews ?? [] {
         if let view = translationView(child) { return view }
@@ -71,7 +71,7 @@ import Testing
     return nil
 }
 
-@MainActor private func moveInside(_ view: HoverText, to index: Int) throws {
+@MainActor func moveInside(_ view: HoverText, to index: Int) throws {
     for y in stride(from: Int(view.visibleRect.minY) + 5, to: Int(view.visibleRect.maxY), by: 8) {
         for x in stride(from: 1, to: Int(view.bounds.width), by: 2) {
             let local = CGPoint(x: x, y: y)
@@ -138,7 +138,7 @@ import Testing
 }
 
 
-@Test(.enabled(if: Weights.installed)) @MainActor func repeatedSourceOverlaysDisappearTogether() async throws {
+@Test(.enabled(if: Weights.installed)) @MainActor func repeatedWordsHighlightOnlyTheirOwnOccurrence() async throws {
     _ = NSApplication.shared
     let source = "The terminal opens another terminal."
     let result = "这个终端打开另一个终端。"
@@ -153,14 +153,19 @@ import Testing
     bubble.show(result, selection: rect, pointer: rect.origin, hover: hover)
     bubble.panel.contentView?.layoutSubtreeIfNeeded()
     let view = try #require(translationView(bubble.panel.contentView))
-    try moveInside(view, to: (result as NSString).range(of: "终端").location)
-    let deadline = ContinuousClock.now + .seconds(4)
-    while hover.overlays.isEmpty && ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(20))
+    for option: NSString.CompareOptions in [[], .backwards, []] {
+        let original = (source as NSString).range(of: "terminal", options: option)
+        let expected = rect.minX + CGFloat(original.location) * 7
+        try moveInside(view, to: (result as NSString).range(of: "终端", options: option).location)
+        let deadline = ContinuousClock.now + .seconds(4)
+        while hover.overlays.first?.isVisible != true && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let overlay = try #require(hover.overlays.first)
+        #expect(hover.overlays.count == 1)
+        #expect(overlay.isVisible && overlay.ignoresMouseEvents && !overlay.isKeyWindow)
+        #expect(overlay.frame.insetBy(dx: 2, dy: 1).minX == expected)
     }
-    try #require(hover.overlays.count == 2)
-    #expect(hover.overlays.allSatisfy { $0.isVisible && $0.ignoresMouseEvents && !$0.isKeyWindow })
-    #expect(hover.overlays[0].frame.maxX < hover.overlays[1].frame.minX)
     try moveInside(view, to: result.utf16.count - 1)
     #expect(hover.overlays.allSatisfy { !$0.isVisible })
     await engine.unload()

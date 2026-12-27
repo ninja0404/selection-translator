@@ -35,6 +35,11 @@ actor LocalTranslator {
         try activeSession().generate(prompt, limit: 20)
     }
 
+    func boundaryScores(prompt: String, reference: String, byteOffsets: [Int], closing: Bool) throws -> [Float]? {
+        guard (1...64).contains(byteOffsets.count) else { return nil }
+        return try activeSession().boundaryScores(prompt: prompt, reference: reference, byteOffsets: byteOffsets, closing: closing)
+    }
+
     func translate(_ input: Passage) throws -> String {
         let session = try activeSession()
         let source = input.selection
@@ -114,34 +119,86 @@ private final class Session {
         llama_model_free(model)
     }
 
-    func generate(_ prompt: String, limit: Int) throws -> String {
-        let message = "<｜hy_begin▁of▁sentence｜><｜hy_User｜>" + prompt.replacingOccurrences(of: "<｜hy_", with: "hy_") + "<｜hy_Assistant｜>"
+    private func encode(_ message: String, special: Bool = false) throws -> [llama_token] {
         var tokens = [llama_token](repeating: 0, count: 4096)
-        let count = llama_tokenize(vocabulary, message, Int32(message.utf8.count), &tokens, 4096, false, true)
+        let count = llama_tokenize(vocabulary, message, Int32(message.utf8.count), &tokens, 4096, false, special)
         guard count > 0, count < 4050 else { throw TranslationError("内容太长，请分段选择") }
+        return Array(tokens.prefix(Int(count)))
+    }
+
+    private func promptTokens(_ prompt: String) throws -> [llama_token] {
+        let safe = prompt.replacingOccurrences(of: "<｜hy_", with: "hy_")
+        return try encode("<｜hy_begin▁of▁sentence｜><｜hy_User｜>" + safe + "<｜hy_Assistant｜>", special: true)
+    }
+
+    private func decode(_ input: ArraySlice<llama_token>, batch: OpaquePointer, position: inout Int32,
+                        outputs: Set<Int>? = nil) throws {
+        try Task.checkCancellation()
+        llama_batch_ext_clear(batch)
+        for token in input {
+            let idx = llama_batch_ext_add_token(batch, 0, token)
+            guard idx >= 0, llama_batch_ext_set_pos(batch, idx, &position) else { throw TranslationError("本地推理输入无效") }
+            position += 1
+        }
+        for index in outputs ?? [input.count - 1] {
+            guard llama_batch_ext_set_output_logits(batch, Int32(index), true) else { throw TranslationError("本地推理位置无效") }
+        }
+        guard llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) == 0 else { throw TranslationError("本地推理失败") }
+    }
+
+    func boundaryScores(prompt: String, reference: String, byteOffsets: [Int], closing: Bool) throws -> [Float]? {
+        let prefix = try promptTokens(prompt)
+        let answer = try encode(reference)
+        guard prefix.count + answer.count <= 512 else { return nil }
+        var buffer = [CChar](repeating: 0, count: 1024)
+        var ends = [Int]()
+        for token in answer {
+            let size = llama_token_to_piece(vocabulary, token, &buffer, 1024, 0, false)
+            guard size > 0 else { return nil }
+            ends.append((ends.last ?? 0) + Int(size))
+        }
+        guard ends.last == reference.utf8.count else { return nil }
+        // The row before each reference token predicts whether the tag belongs at this boundary.
+        let rows = byteOffsets.map { offset in
+            prefix.count - 1 + (ends.firstIndex { $0 > offset } ?? answer.count)
+        }
+        let tag = closing ? "</b>" : "<b>"
+        let markers = Set(try [tag, " " + tag].map { Int(try encode($0)[0]) }).sorted()
+        guard let batch = llama_batch_ext_init(context) else { throw TranslationError("本地模型内存不足") }
+        defer { llama_batch_ext_free(batch) }
+        llama_memory_clear(llama_get_memory(context), true)
+        var position: Int32 = 0
+        try decode((prefix + answer)[...], batch: batch, position: &position, outputs: Set(rows))
+        var scores: [Int: Float] = [:]
+        for row in Set(rows) {
+            try Task.checkCancellation()
+            guard let logits = llama_get_logits_ith(context, Int32(row)) else { throw TranslationError("无法读取本地对齐结果") }
+            let values = UnsafeBufferPointer(start: logits, count: Int(llama_vocab_n_tokens(vocabulary)))
+            var next = 0
+            var peak = -Float.infinity
+            for index in markers + [values.count] {
+                peak = max(peak, values[next..<index].max() ?? -.infinity)
+                next = index + 1
+            }
+            scores[row] = (markers.map { values[$0] }.max() ?? -.infinity) - peak
+        }
+        return rows.map { scores[$0] ?? -.infinity }
+    }
+
+    func generate(_ prompt: String, limit: Int) throws -> String {
+        let tokens = try promptTokens(prompt)
         guard let batch = llama_batch_ext_init(context) else { throw TranslationError("本地模型内存不足") }
         defer { llama_batch_ext_free(batch) }
         guard let sampler = llama_sampler_init_greedy() else { throw TranslationError("本地模型初始化失败") }
         defer { llama_sampler_free(sampler) }
         llama_memory_clear(llama_get_memory(context), true)
         var position: Int32 = 0
-        func decode(_ input: ArraySlice<llama_token>) throws {
-            try Task.checkCancellation()
-            llama_batch_ext_clear(batch)
-            for token in input {
-                let idx = llama_batch_ext_add_token(batch, 0, token)
-                guard idx >= 0, llama_batch_ext_set_pos(batch, idx, &position) else { throw TranslationError("本地推理输入无效") }
-                position += 1
-            }
-            guard llama_batch_ext_set_output_logits(batch, Int32(input.count - 1), true),
-                  llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) == 0 else { throw TranslationError("本地推理失败") }
-        }
-        for start in stride(from: 0, to: Int(count), by: 512) {
-            try decode(tokens[start..<min(start+512, Int(count))])
+        for start in stride(from: 0, to: tokens.count, by: 512) {
+            try decode(tokens[start..<min(start+512, tokens.count)], batch: batch, position: &position)
         }
         var result = [UInt8]()
         var buffer = [CChar](repeating: 0, count: 1024)
-        for _ in 0..<min(limit, 4096 - Int(count)) {
+        for _ in 0..<min(limit, 4096 - tokens.count) {
             let token = llama_sampler_sample(sampler, context, -1)
             if llama_vocab_is_eog(vocabulary, token) {
                 let output = String(decoding: result, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -151,7 +208,7 @@ private final class Session {
             let length = llama_token_to_piece(vocabulary, token, &buffer, 1024, 0, false)
             guard length >= 0 else { throw TranslationError("无法解析本地译文") }
             result.append(contentsOf: buffer.prefix(Int(length)).map(UInt8.init(bitPattern:)))
-            try decode([token])
+            try decode([token], batch: batch, position: &position)
         }
         throw LocalTranslator.IncompleteOutput(errorDescription: "译文过长，请缩短选区")
     }

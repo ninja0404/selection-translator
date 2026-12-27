@@ -48,6 +48,39 @@ import AppKit
                 #expect(region.contains(CGPoint(x: a.midX, y: a.midY)))
                 #expect(region.contains(CGPoint(x: b.midX, y: b.midY)))
             }
+            if Weights.installed {
+                let clipboard = NSPasteboard.general.changeCount
+                let translation = "该船在服务器开启端口 443 之前离开了港口。"
+                let hover = WordHover(source: source, translation: translation, engine: engine) { range in
+                    guard let box = await reader.bounds(for: range, in: source) else { return nil }
+                    return Placement.flip(box, desktopTop: frame.maxY)
+                }
+                let rect = Placement.flip(a.union(b), desktopTop: frame.maxY)
+                bubble.show(translation, selection: rect, pointer: rect.origin, hover: hover)
+                defer { bubble.hide() }
+                bubble.panel.contentView?.layoutSubtreeIfNeeded()
+                let view = try #require(translationView(bubble.panel.contentView))
+                for (term, box) in [("港口", a), ("端口", b), ("港口", a)] {
+                    try moveInside(view, to: (translation as NSString).range(of: term).location)
+                    let deadline = ContinuousClock.now + .seconds(3)
+                    while !hover.overlays.contains(where: \.isVisible), ContinuousClock.now < deadline {
+                        try await Task.sleep(for: .milliseconds(10))
+                    }
+                    let visible = hover.overlays.filter(\.isVisible)
+                    #expect(visible.count == 1)
+                    let overlay = try #require(visible.first)
+                    let expected = Placement.flip(box, desktopTop: frame.maxY)
+                    let observed = overlay.frame.insetBy(dx: 2, dy: 1)
+                    #expect(abs(observed.midX - expected.midX) <= 1 && abs(observed.midY - expected.midY) <= 1)
+                    #expect(abs(observed.width - expected.width) <= 2)
+                    #expect(!overlay.isKeyWindow && overlay.ignoresMouseEvents)
+                    #expect(await reader.unchanged())
+                }
+                try moveInside(view, to: translation.utf16.count - 1)
+                #expect(hover.overlays.allSatisfy { !$0.isVisible })
+                #expect(NSPasteboard.general.changeCount == clipboard)
+                print("\(mode) · 两个 port 均定位到正确词框")
+            }
             #expect(await reader.unchanged())
             #expect(await reader.bounds(for: first, in: "different text") == nil)
             #expect(await reader.bounds(for: NSRange(location: -1, length: 4), in: source) == nil)

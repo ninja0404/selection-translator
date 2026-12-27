@@ -1,0 +1,166 @@
+baseline	The browser won't load the page if the network is unavailable.	如果网络不可用，浏览器将无法加载页面。	如果=6 网络=8 不=10 可用=10 浏览器=1 将=2 无法=2 加载=3 页面=5
+baseline	This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.	该域名仅用于文档示例，无需获得许可。这并非一项服务，请勿将其用于测试和监控目的。	该=0 域名=1 仅=- 用于=3-4 文档=6 示例=7 无需=8,8-9,8-10 获得=8-10 许可=10 这=11 并非=13,12-13 一=14 项=14 服务=15 请勿=16 将=17-20,16-20 其=19 用于=20,17-20 测试=21 和=22 监控=23 目的=24
+baseline	パソコンにPythonをインストールし、Visual Studio Codeを使って実際にプログラミングを行う手順を解説します。	将讲解在电脑上安装Python，并使用Visual Studio Code进行实际编程的步骤。	将=19-21,19 讲解=19,19-21 在=1,0-1 电脑=0 上=1,0-1 安装=4,4-5 Python=2 并=5,4-5 使用=10,10-11 Visual=6 Studio=7 Code=8 进行=16 实际=12,12-13 编程=14 的=14-16,14-17,16-17 步骤=17
+baseline	The map() method of Array instances creates a new array populated with the results of calling a provided function on every element in the calling array.	Array 实例的 map() 方法会创建一个新数组，该数组由对调用该数组的每个元素调用所提供的函数所得结果填充而成。	Array=4 实例=5 的=3,3-5 map=1 方法=2 会=6 创建=6 一=7,7-8,7-9 个=7,7-8,7-9 新=8 数=9 组=9 该=9,8-9 数=9 组=9 由=11,10-11 对=19,19-21 调用=24 该=23,23-25,25 数=25 组=25 的=22,22-25 每个=20 元素=21 调用=15 所=17,17-18 提供=17 的=17,17-18 函数=18 所得=13,12-13 结果=13,12-13 填充=10,10-11 而=10,10-11 成=10,10-11
+baseline	Please restart the server after installing the latest updates.	请在安装最新更新后重启服务器。	请=0 在=4 安装=5 最=7 新=7 更新=8 后=4 重启=1 服务器=3
+baseline	You can use the “Copy” button (it appears in the upper-right corner when hovering over or tapping a code ex‐ample), which strips prompts and omits output, to copy and paste the input lines into your interpreter	你可以使用“复制”按钮（当将鼠标悬停在代码示例中或轻触时，它会出现在右上角），该按钮会去除提示信息并省略输出内容，以便将输入行复制到你的解释器中。	你=0 可以=1 使用=2 复制=4 按钮=5 当=13 将=14,14-15 鼠标=14,14-15 悬停=14 在=15,14-15 代码=19 示例=20 中=15,14-15 或=16 轻=17 触=17 时=13 它=6 会=7 出现=7 在=8 右上角=10-12 该=21 按钮=5,21 会=22 去除=22 提示=23 信息=23 并=24 省略=25 输出=26 内容=26 以便=27,27-28 将=28-33 输=32,32-33 入行=32-33,33 复制=28 到=34,34-36 你=35 的=35 解释=36 器=36 中=34,34-36
+baseline	Swift is a general-purpose programming language that’s approachable for newcomers and powerful for experts. It is fast, modern, safe, and a joy to write.	Swift是一种通用编程语言，对新手来说易于上手，对专家而言功能强大。它运行速度快、现代、安全，而且写起来令人愉悦。	Swift=0 是=1 一=2 种=2 通用=3-4,3 编程=5 语言=6 对=9,9-10 新手=10 来说=9-10,9 易于=8 上手=8 对=13,13-14 专家=14 而言=13,13-14 功能=12 强大=12 它=15 运行=17 速度=17 快=17 现代=18 安全=19 而且=20 写=24,23-24 起来=24,23-24,21-24 令=22,21-22,21-24 人=22,21-22,21-24 愉悦=22,21-22,21-24
+baseline	The train leaves the station at eight. The next train arrives at noon.	火车八点离开车站。下一班火车中午到达。	火车=1 八点=6 离开=2 车站=4 下=8 一=8 班=8 火车=9 中午=12 到达=10
+baseline	Our neighbors will bring their children to the park.	我们的邻居会把他们的孩子带到公园。	我们=0 的=0 邻居=1 会=2 把=3-5 他们=4 的=4 孩子=5 带=3 到=6 公园=8,7-8
+baseline	Please try again if the printer is unavailable.	如果打印机不可用，请重试。	如果=3 打印机=5 不=7 可用=7 请=0 重试=1,1-2
+baseline	She bought the latest camera at five.	她在五点买了最新款相机。	她=0 在=5 五点=6 买=1 了=1 最=3,2-3 新款=3 相机=4
+baseline	My friend found a key. The key opened the gate.	我的朋友找到了一把钥匙。钥匙打开了大门。	我=0 的=0 朋友=1 找到=2 了=2 一=3 把=3 钥匙=4 钥匙=6 打开=7 了=7 大门=9,8-9
+baseline	新しい端末で写真を編集できます。	可以在新终端上编辑照片。	可以=6-7 在=2,1-2 新=0 终端=1 上=2,1-2 编辑=5 照片=3
+baseline	The concert starts at nine and ends at eleven.	音乐会九点开始，十一点结束。	音乐会=1 九点=3-4,4 开始=2 十一点=7-8,8 结束=6
+baseline	The child left her umbrella on the train.	孩子把她的伞落在了火车上。	孩子=1 把=2-4,2-5 她=3 的=3 伞=4 落=2 在=5 了=2,2+5 火车=7,6-7 上=5
+holdout	The new library will open its doors in September.	新图书馆将于九月开放。	新=1 图书馆=2 将=3 于=7 九月=8 开放=4,4-6
+holdout	After the rain stopped, we walked across the bridge.	雨停后，我们走过了那座桥。	雨=2 停=3 后=0 我们=4 走过=5-6 了=5-6,5 那=7,7-8 座=7-8,8 桥=8
+holdout	The latest version fixes a bug that caused the screen to flicker.	最新版本修复了一个导致屏幕闪烁的问题。	最=1 新=1 版本=2 修复=3 了=3 一=4,4-5 个=4,4-5 导致=7 屏幕=9 闪烁=11 的=6,6-11,6-7 问题=5
+holdout	You can drag and drop files into this folder.	你可以将文件拖放到这个文件夹中。	你=0 可以=1 将=2-5 文件=5 拖放=2-4 到=6,6-8 这个=7 文件夹=8 中=6,6-8
+holdout	Please keep your ticket until you leave the station.	请保留车票，直到出站。	请=0 保留=1 车票=3 直到=4 出=6 站=8
+holdout	She handed the keys to her brother and smiled.	她把钥匙交给弟弟，笑了。	她=0 把=1-3,1-4 钥匙=3 交给=1,1+4 弟弟=6,5-6 笑=8 了=8
+holdout	The river flows quietly through the valley.	河水静静地流过山谷。	河水=1,0-1 静静=3 地=3 流过=2,2+4,4 山谷=6
+holdout	We need to replace the batteries before the trip.	我们需要在出发前更换电池。	我们=0 需要=1,1-2 在=6,6-8 出发=8,7-8,6-8 前=6,6-8 更换=3 电池=5
+holdout	このボタンを押すと、設定画面が表示されます。	按下此按钮后，会显示设置界面。	按=3 下=3 此=0 按钮=1 后=4,3-4 会=8-11,8 显示=8,8-11 设置=5 界面=6
+holdout	昨夜、駅で古い友人に会いました。	昨晚，我在车站遇到了一位老朋友。	昨晚=0 我=- 在=1-2,2 车站=1 遇到=6,6-8 了=6-8,8 一=3-4 位=3-4 老朋友=3-4
+holdout	明日は雨が降るかもしれません。	明天可能会下雨。	明天=0 可能=5-9,5-7,2-9 会=5-9,5-7,2-9 下雨=4,2-4
+holdout	窓を開けてもいいですか。	可以打开窗户吗？	可以=3-7,4-7,4-6 打开=2,2-3 窗户=0 吗=7,6-7,4-7
+holdout	Le train partira à huit heures du matin.	火车将在早上八点出发。	火车=1,0-1 将=2 在=3 早上=7,6-7 八点=4-5 出发=2
+holdout	El museo abre todos los días excepto los lunes.	博物馆除周一外每天开放。	博物馆=1,0-1 除=6,6-8 周一=8,7-8 外=6,6-8 每天=3-5 开放=2
+holdout	Tap Save to apply the changes. Tap Cancel to discard them.	点击“保存”应用更改。点击“取消”放弃更改。	点击=0 保存=1 应用=3 更改=5 点击=6 取消=7 放弃=9 更改=10
+extra	The first train was delayed by twenty minutes.	第一趟列车晚点了二十分钟。	第一=1 趟=2,1-2 列车=2 晚点=4,3-4 了=4,3-4 二十分=6-7,6 钟=7,6-7
+extra	Audio descriptions are available in several languages.	音频说明提供多种语言版本。	音频=0 说明=1 提供=3,2-3,2-4 多种=5 语言=6 版本=5-6,6
+extra	The chef put the fresh bread on the table.	厨师把新鲜面包放在了桌上。	厨师=1 把=2-5,2-6 新鲜=4 面包=5 放=2 在=6 了=2+6,2 桌上=6-8,8
+extra	We moved the meeting to Friday afternoon.	我们将会议改到了周五下午。	我们=0 将=1-3,1-4 会议=3 改=1 到=4 了=1,1+4 周五=5 下午=6
+extra	Some settings won't take effect until you restart the app.	某些设置在重启应用之前不会生效。	某些=0 设置=1 在=5,5-9 重启=7 应用=9 之前=5,5-9 不会=2 生效=3-4
+extra	Each request must include a unique identifier.	每个请求都必须包含唯一标识符。	每个=0 请求=1 都=0,0-2 必须=2 包含=3 唯一=5 标识=6 符=6
+extra	The new editor automatically saves changes every few seconds.	新编辑器每隔几秒会自动保存更改。	新=1 编辑器=2 每=6,6-8 隔=6,6-8 几=7 秒=8 会=3-4,4 自动=3 保存=4 更改=5
+extra	Press the button again to turn off the light.	再次按下按钮以关闭灯光。	再次=3 按=0 下=0 按钮=2 以=4 关闭=5-6 灯光=8
+extra	She was reading a book when the phone rang.	她正在看书时，电话响了。	她=0 正在=1-2,2,1-4 看书=2-4,2 时=5 电话=7 响=8 了=8
+extra	I could not find a seat on the bus.	我在公交车上找不到座位。	我=0 在=6,6-8 公交车=8 上=6,6-8 找=3,1-3,2-3 不=2,1-3,2-3 到=1-3,2-3,3 座位=5
+extra	To delete a row, select it and press Delete.	要删除一行，请选中它并按下删除键。	要=0 删除=1 一行=2-3,3 请=4,4-5 选中=4 它=5 并=6 按=7 下=7 删除=8 键=8
+extra	The river bank was covered with wildflowers.	河岸上覆盖着野花。	河岸=1-2 上=1-2,3-4 覆盖=4,3-4 着=4,3-4 野花=6
+extra	The interest rate on this bank account has doubled.	这个银行账户的利率翻了一番。	这个=4 银行=5 账户=6 的=3,3-6 利率=1-2 翻=8,7-8 了=7,7-8,8 一番=8,7-8
+extra	She packed her bag, locked the door, and left.	她收拾好包，锁上门，离开了。	她=0 收拾=1 好=1 包=3,2-3 锁=4 上门=4-6,6 离开=8 了=8
+extra	The children watched the birds fly over the lake.	孩子们看着鸟儿飞过湖面。	孩子=1 们=1 看=2 着=2 鸟儿=4 飞过=5-6,5 湖面=8
+extra	The new policy applies to all employees.	新政策适用于所有员工。	新=1 政策=2 适用=3,3-4 于=4 所有=5 员工=6
+extra	You don't have to print the entire document.	你不必打印整个文档。	你=0 不必=1-3 打印=4 整个=6 文档=7
+extra	She gave me a beautiful blue notebook.	她给了我一本漂亮的蓝色笔记本。	她=0 给=1 了=1 我=2 一=3 本=3 漂亮=4 的=4 蓝色=5 笔记本=6
+extra	It is easy to use, even for beginners.	它使用起来很容易，即使是初学者也能上手。	它=0 使用=4,2-4 起来=4,2-4 很=2 容易=2 即使=5 是=5,6 初学者=7 也=5-7 能=2-4 上手=2-4
+extra	Both files were created on the same day.	两个文件都是在同一天创建的。	两=0 个=0 文件=1 都=0 是=2 在=4 同一=5-6,6 天=7 创建=3 的=3
+extra	京都へ行く電車は何番線から出ますか。	去京都的列车是从几号线出发的？	去=2,0-2,1-2 京都=0 的=0-2,0-3 列车=3 是=4 从=8,5-8 几=5-7,5 号=6 线=7 出发=9,9-10,9-11 的=9-11,11
+extra	駅の近くに新しい店ができました。	车站附近新开了家店。	车站=0 附近=2,1-2 新=4 开=7,7-9 了=7-9,9 家=5 店=5
+extra	この写真は去年の夏に撮ったものです。	这张照片是去年夏天拍的。	这=0 张=0,0-1 照片=1 是=10,2 去年=3 夏天=5 拍=7-8,7 的=7-10,9-10
+extra	パスワードを忘れた場合は、こちらをクリックしてください。	如果忘记了密码，请点击这里。	如果=4,4-5 忘记=2,2-3 了=2-3,3 密码=0 请=11 点击=8,8-10 这里=6
+extra	明日の会議は午後三時に始まります。	明天的会议下午三点开始。	明天=0 的=1 会议=2 下午=4 三点=5-6 开始=8,8-9
+extra	家に帰ったら、すぐに電話してください。	回到家后，请马上打电话。	回到=2,0-2,0-3 家=0 后=3,2-3,0-3 请=9 马上=4-5,4 打电话=6-9,6-8,6
+extra	この橋から海を見ることができます。	可以从这座桥眺望大海。	可以=8-9,6-9 从=2,0-2 这=0 座=0,0-1 桥=1 眺望=5,3-5 大海=3
+extra	画面の右上にあるアイコンを選択します。	选择画面右上方的图标。	选择=7,7-9 画面=0 右上方=2,2-4 的=3-4,2-4 图标=5
+extra	Le café est ouvert tous les jours de la semaine.	咖啡店每周七天都营业。	咖啡店=1,0-1 每周=9,7-9,4-9 七=4-6,4-9 天=6 都=4,4-6,4-9 营业=3,2-3
+extra	Wir haben gestern einen langen Spaziergang gemacht.	我们昨天进行了一次长时间的散步。	我们=0 昨天=2 进行=6 了=1,6,1+6 一=3 次长=3-4 时间=4 的=4 散步=5
+extra	El vuelo llegará con una hora de retraso.	航班将晚一小时到达。	航班=1,0-1 将=2 晚=7,3-7,6-7 一=4 小时=5,4-5 到达=2
+extra	이 도서관은 월요일에 문을 닫습니다.	这座图书馆在周一闭馆。	这=0 座=0,0-1 图书馆=1 在=2 周一=2 闭馆=3-4
+unseen	Your download will continue in the background.	您的下载将在后台继续。	您=0 的=0 下载=1,0-1 将=2 在=4,4-6 后台=6,5-6 继续=3,2-3
+unseen	Enter the address exactly as it appears on the label.	按标签上显示的准确地址输入。	按=4,3-4 标签=9,8-9 上=7,7-9 显示=6,5-6 的=4-6,5-6,6,6-9 准确=3 地址=2,1-2 输入=0
+unseen	We can meet outside the hotel at half past six.	我们可以在酒店外面六点半见面。	我们=0 可以=1,1-2 在=3,3-5 酒店=5,4-5 外面=3,3-5 六点=9,7-9 半=7,7-8,7-9 见面=2
+unseen	She forgot to bring the book I lent her last month.	她忘了带我上个月借给她的那本书。	她=0 忘=1 了=1 带=3,2-3 我=6 上个月=9-10 借给=7,7-8 她=8 的=6-10,7-8,7-10 那=4,4-5 本书=5,4-5
+unseen	The password must contain at least one uppercase letter.	密码必须至少包含一个大写字母。	密码=1,0-1 必须=2 至少=4-5 包含=3 一=6 个=6 大写=7 字母=8
+unseen	Construction on the new bridge is expected to finish by July.	新桥的建设预计将于7月完工。	新桥=3-4,2-4 的=1,1-4 建设=0 预计=6,5-6 将=5-7,5-8,6-8,7,7-8 于=9,9-10 7=10 月=10 完工=8,7-8
+unseen	The battery lasts longer if you turn down the screen brightness.	如果你调低屏幕亮度，电池续航时间会更长。	如果=4 你=5 调低=6-7 屏幕=9 亮度=10 电池=1,0-1 续航=2,2-3 时间=2,2-3 会=2,2-3 更=3,2-3 长=3,2-3
+unseen	Drag a photo here or choose one from your computer.	将照片拖到这里，或从电脑中选择一张。	将=0-2,0-3 照片=2,1-2 拖=0 到=3,0-3 这里=3 或=4 从=7,7-9 电脑=9,8-9 中=7,7-9 选择=5 一=6 张=6
+unseen	If you change your mind, you can cancel the request at any time.	如果您改变主意，可以随时取消请求。	如果=0 您=1,5 改变=2,2-4 主意=4,3-4,2-4 可以=6 随时=10-12,11-12 取消=7,6-7 请求=9,8-9
+unseen	Updates are installed automatically after a restart.	重启后更新会自动安装。	重启=6,5-6 后=4,4-6 更新=0 会=1,1-2,1-3,1-4 自动=3 安装=2,1-2
+unseen	The team has been working on this problem for years.	该团队多年来一直在研究这个问题。	该=0,0-1 团队=1 多=8-9,9 年=8-9,9 来=8,8-9 一直=2-3,2-4,2-5 在=2-3,3,2-4,2-5 研究=4,4-5 这个=6 问题=7
+unseen	I missed the last bus, so I took a taxi home.	我错过了最后一班公交车，所以坐出租车回家了。	我=0 错过=1 了=1 最后=3 一=3-4,3 班=3-4,4 公交车=4,3-4 所以=5 坐=7 出租车=9,8-9 回家=10,7-10 了=7,7-10,10
+unseen	You may need to sign in again to see your recent activity.	您可能需要再次登录以查看最近的活动。	您=0 可能=1 需要=2 再次=6 登录=4-5 以=7,7-8 查看=8 最近=10 的=10,9-10 活动=11,10-11
+unseen	Scientists have discovered a new species of frog in the forest.	科学家在森林中发现了一种新的青蛙物种。	科学家=0 在=8,8-10 森林=10,9-10 中=8,8-10 发现=2,1-2 了=1,2,1-2 一=3 种=3,5,3-5 新=4 的=4 青蛙=7 物种=5
+unseen	Our office will be closed on Friday and Monday.	我们的办公室将于周五和周一关闭。	我们=0 的=0 办公室=1 将=2 于=5 周五=6 和=7 周一=8 关闭=4,3-4,2-4
+unseen	The old clock above the front door still works perfectly.	前门上方的老钟依然运转得完美无缺。	前门=5-6,4-6 上方=3,3-6 的=3,3-6 老钟=1-2,0-2 依然=7 运转=8 得=8-9,9 完美无缺=9
+unseen	A light rain began to fall as the train pulled into the station.	列车驶入车站时，开始下起了小雨。	列车=8,7-8 驶入=9-10 车站=12,11-12 时=6 开始=3,3-5 下=5,4-5 起=3-5,5 了=3,3-5,5 小雨=1-2,0-2
+unseen	The red line is shorter than the blue line.	红线比蓝线短。	红线=1-2,0-2 比=5 蓝线=7-8,6-8 短=4
+unseen	Messages sent while you are offline will be delivered later.	离线时发送的消息将在之后送达。	离线=5,4-5 时=2,2-5 发送=1 的=1,1-5 消息=0 将=6 在=9 之后=9 送达=8,7-8,6-8
+unseen	The faster you type, the more mistakes you make.	打字越快，犯错就越多。	打字=3 越=0,0-1,1 快=1,0-1 犯错=6-8,6+8 就=4,4-5,5 越=4,4-5,5 多=5
+unseen	A single click opens the file in a new tab.	点击一次即可在新标签页中打开文件。	点击=2,1-2 一=1,0-1,0-2 次=1-2,0-2,2 即=3,0-3,1-3 可=3,0-3,1-3 在=6,6-9 新=8,7-8 标签=9 页=9 中=6,6-9 打开=3 文件=5,4-5
+unseen	Before you leave, make sure all the windows are closed.	离开前，请确保所有窗户都已关闭。	离开=2 前=0,0-2 请=3-4 确保=3-4 所有=5 窗户=7,6-7 都=5,5-7 已=8,8-9 关闭=9,8-9
+unseen	Children under twelve must be accompanied by an adult.	十二岁以下的儿童必须由成人陪同。	十二=2 岁=2,1-2 以下=1,1-2 的=1-2 儿童=0 必须=3 由=6,6-8 成人=8,7-8 陪同=5,4-5,5-6
+unseen	A scheduled task runs once a day unless you pause it.	定时任务每天运行一次，除非你暂停它。	定时=1 任务=2 每天=5-6,4-6 运行=3 一=4 次=4 除非=7 你=8 暂停=9 它=10
+unseen	The second report contains fewer errors than the first report.	第二份报告的错误比第一份报告少。	第二=1,0-1 份=1-2,2 报告=2,1-2 的=3,3-5 错误=5 比=6 第一=8,7-8 份=8-9,9 报告=9,8-9 少=4
+unseen	The keys were not where I remembered leaving them.	钥匙不在我记得放那里的地方。	钥匙=1,0-1 不=3,2-3 在=2,2-3 我=5 记得=6 放=7,7-8 那里=4,7-8 的=4,5-8 地方=4,4-8
+unseen	Click the arrow next to the name to expand the list.	点击名称旁边的箭头以展开列表。	点击=0 名称=6,5-6 旁边=3-4,3-6 的=3-4,3-6 箭头=2,1-2 以=7,7-8 展开=8 列表=10,9-10
+unseen	Some of the changes may take a few minutes to appear.	部分更改可能需要几分钟才会显示出来。	部分=0,0-1 更改=3,2-3 可能=4 需要=5 几=7,6-7 分钟=8 才=9,9-10 会=4,9-10,10 显示=10 出来=10,9-10
+unseen	駅の前に新しいホテルが建ちました。	车站前新建了一家新酒店。	车站=0 前=2,1-2,1-3,2-3 新建=7,7-9 了=7-9,9 一=5,4-5 家=5,4-5 新=4 酒店=5
+unseen	このボタンを二回押すと、電源が切れます。	按下这个按钮两次，电源就会关闭。	按=5 下=5 这个=0 按钮=1 两=3,3-4 次=4,3-4 电源=7 就=6,5-6 会=9-10,10,6 关闭=9,9-10
+unseen	昨日買った本はとても面白かったです。	昨天买的书非常有趣。	昨天=0 买=1,1-2 的=1-2,2 书=3 非常=5 有趣=6,6-7,6-8
+unseen	出発する前に、天気予報を確認してください。	出发前请确认天气预报。	出发=0,0-1 前=2,2-3 请=10,8-10,7-10 确认=7,7-10,7-9 天气=4,4-5 预报=5,4-5
+unseen	来週の会議は午後二時からです。	下周会议从下午两点开始。	下周=0 会议=2 从=7 下午=4 两点=5-6 开始=7,7-8
+unseen	この店では現金しか使えません。	这家店只能使用现金。	这家=0,0-1 店=1 只=5,5-8 能=6,5-8,6-8 使用=6,6-8,5-8 现金=4
+unseen	ここから空港までどのくらいかかりますか。	从这里到机场需要多长时间？	从=1,0-1 这里=0 到=3,2-3 机场=2 需要=6,6-7,6-8 多=4,4-5 长=5,4-5 时间=4-5,5,4-7
+unseen	日本語を勉強し始めて三年になります。	我开始学习日语已经三年了。	我=- 开始=5,5-6 学习=3,3-4 日语=0-1 已经=9-11,10-11,6-11 三=7 年=8 了=9-11,10-11,11
+unseen	料理が冷めないうちに食べてください。	请在料理不冷的时候食用。	请=8,7-8 在=4-5,5 料理=0 不=3,2-3 冷=2,2-3 的=2-3,4,3-4 时候=4,4-5 食用=6,6-8
+unseen	雨が降っているので、傘を持って行きます。	因为正在下雨，我会带上伞。	因为=5-6,5,6 正在=3-4,4,2-4 下雨=0-2,0-4,2 我会=9-12,11-12,12 带=9,9-10,9-12 上=9-12,9-10,10-11,11 伞=7
+unseen	Le prochain train arrivera dans dix minutes.	下一班火车将在十分钟后到达。	下=1 一=1 班=1,1-2,2 火车=2 将=3 在=4,4-6 十分=5-6,5 钟=6,5-6 后=4,4-6 到达=3
+unseen	La fenêtre donne sur un petit jardin.	窗户通向一个小花园。	窗户=1,0-1 通向=2,2-3 一=4 个=4 小=5 花园=6
+unseen	Los niños juegan en el parque después de la escuela.	孩子们放学后在公园里玩耍。	孩子=1 们=1 放学=9,8-9,6-9 后=6,6-7,6-9 在=3,3-5 公园=5,4-5 里=3,3-5 玩耍=2
+unseen	Die Karten können online gekauft werden.	这些卡片可以在网上购买。	这些=0,0-1 卡片=1,0-1 可以=2 在=3 网上=3 购买=4,4-5
+unseen	오늘은 날씨가 좋아서 산책을 했어요.	今天天气不错，所以去散步了。	今天=0 天气=1 不错=2 所以=2 去=3-4,4 散步=3,3-4 了=4,3-4
+unseen	Il est conseillé de réserver une table à l'avance.	建议提前预订座位。	建议=2,1-2,0-2 提前=8,7-8 预订=4,3-4 座位=6,5-6
+evaluation	Save the draft before closing the window.	在关闭窗口之前保存草稿。	在=3,3-4,3-6 关闭=4 窗口=6,5-6 之前=3,3-6 保存=0 草稿=2,1-2
+evaluation	The meeting has been moved from Tuesday to Friday.	会议已从周二改至周五。	会议=1,0-1 已=2,2-3,2-4 从=5 周二=6 改=4,2-4,3-4 至=7 周五=8
+evaluation	I have already read the book you recommended.	我已经读了你推荐的这本书。	我=0 已经=2,1-2 读=3,1-3 了=1,3,1-3 你=6 推荐=7,6-7 的=7,6-7 这本=4,4-5,5 书=5,4-5
+evaluation	When the upload finishes, the link will appear below.	上传完成后，链接会出现在下方。	上传=2,1-2 完成=3 后=0,0-3 链接=5,4-5 会=6,6-7 出现=7,6-7 在=8 下方=8
+evaluation	Every visitor must show a ticket at the entrance.	每位访客必须在入口出示门票。	每位=0,0-1 访客=1,0-1 必须=2 在=6,6-8 入口=8,7-8 出示=3,2-3 门票=5,4-5
+evaluation	Keep the lid closed until the water boils.	在水沸腾前保持盖子关闭。	在=4,4-7 水=6,5-6 沸腾=7 前=4,4-7 保持=0 盖子=2,1-2 关闭=3
+evaluation	The old key opens the gate but not the front door.	旧钥匙能打开大门，但打不开前门。	旧=1 钥匙=2,1-2 能=3 打开=3 大门=5,4-5 但=6 打=7,7-10,3+7 不=7,7-10 开=7,7-10,3+7 前门=9-10,8-10
+evaluation	This update fixes an issue that caused some users to lose their settings.	此次更新修复了一个导致部分用户丢失设置的问题。	此次=0 更新=1 修复=2 了=2 一=3,3-4 个=3,3-4,4 导致=6,5-6 部分=7,7-8 用户=8,7-8 丢失=10,9-10 设置=12,11-12 的=5,5-6,5-12 问题=4,3-4
+evaluation	電車が遅れているので、少し遅れます。	因为电车晚点了，会稍微晚点。	因为=5,6,5-6 电车=0 晚点=2,2-4 了=2-4,3-4,4 会=8-9,9 稍微=7 晚点=8,8-9
+evaluation	写真を撮る前に、レンズを拭いてください。	拍摄前请擦拭镜头。	拍摄=2,0-2 前=3,3-4 请=9,8-9 擦拭=7,7-8 镜头=5
+evaluation	駅から美術館まで歩いて十分です。	从车站到美术馆步行十分钟。	从=1 车站=0 到=4 美术馆=2-3 步行=5,5-6 十分=7 钟=7
+evaluation	この本はまだ読んでいません。	我还没有读过这本书。	我=- 还=3 没有=7-8,6-8,5-8,4-8 读=4,4-5,4-8 过=4-8,5-8,6-8 这本=0,0-1 书=1,0-1
+evaluation	明日の朝、駅で会いましょう。	明天早上，我们在车站见面吧。	明天=0 早上=2,0-2 我们=5-6,6 在=4 车站=3 见面=5,5-6 吧=6,5-6
+evaluation	小さな庭に白い花が咲いています。	小花园里开着白色的花。	小=0 花园里=1,1-2 开=6,6-9 着=6-9,7-9,7-8 白色=3 的=3 花=4
+evaluation	La tienda cierra a las ocho de la noche.	商店晚上八点关门。	商店=1,0-1 晚上=8,6-8 八点=5,3-5 关门=2
+evaluation	Puedes cambiar el idioma en la configuración.	你可以在设置中更改语言。	你=0 可以=0 在=4,4-6 设置=6,5-6 中=4,4-6 更改=1,0-1 语言=3,2-3
+evaluation	Perdí el tren porque salí tarde.	我错过了火车，因为迟到。	我=0 错过=0 了=0 火车=2,1-2 因为=3 迟到=4-5,5
+evaluation	Hemos encontrado una forma más rápida de resolver el problema.	我们找到了一种更快解决该问题的方法。	我们=0 找到=1,0-1 了=0,0-1,1 一=2,2-3 种=2,2-3,3 更=4,4-5 快=5,4-5 解决=7,6-7 该=8,8-9 问题=9,8-9 的=6,6-9 方法=3,2-3
+evaluation	Le colis sera livré demain matin.	包裹将于明天上午送达。	包裹=1,0-1 将=2,2-3 于=4,4-5 明天=4 上午=5,4-5 送达=3,2-3
+evaluation	J’ai laissé mes clés sur la table de la cuisine.	我把钥匙落在了厨房的桌子上。	我=0 把=1-3,1-4,1 钥匙=3,2-3 落=1,0-1 在=4 了=1,0-1 厨房=9,8-9 的=7,7-9 桌子=6,5-6 上=4,4-6,4-9
+evaluation	Les enfants cherchent leur chat dans le jardin.	孩子们在花园里找他们的猫。	孩子=1,0-1 们=1,0-1 在=5,5-7 花园里=7,5-7,6-7 找=2 他们=3 的=3 猫=4,3-4
+evaluation	Vous pouvez annuler la réservation sans frais.	您可以免费取消预订。	您=0 可以=1 免费=5-6 取消=2 预订=4,3-4
+evaluation	Bitte schließen Sie die Tür.	请关上门。	请=0 关上=1,1-2 门=4,3-4
+evaluation	Ich habe mein Handy im Zug vergessen.	我忘了手机在火车上。	我=0 忘=6,1+6 了=1,6,1+6 手机=3,2-3 在=4 火车=5,4-5 上=4,4-5
+evaluation	Der nächste Bus fährt in zehn Minuten ab.	下一班公交车十分钟后出发。	下=1,0-1 一=1,0-1,1-2 班=1,1-2,2 公交车=2,1-2 十分=5,5-6 钟=6,5-6 后=4,4-6 出发=3,3+7,7
+evaluation	Nach dem Regen war die Luft frisch und klar.	雨后，空气清新而澄澈。	雨=2,1-2 后=0,0-2 空气=5,4-5 清新=6 而=7 澄澈=8
+evaluation	기차가 곧 도착합니다.	火车即将到达。	火车=0 即将=1 到达=2
+evaluation	창문을 열어 주세요.	请打开窗户。	请=2 打开=1,1-2 窗户=0
+evaluation	저는 매일 아침 커피를 마셔요.	我每天早上都喝咖啡。	我=0 每=1 天=1 早上=2 都=1,1-2 喝=4 咖啡=3
+evaluation	문제가 계속되면 컴퓨터를 다시 시작하세요.	如果问题持续，请重启电脑。	如果=1 问题=0 持续=1 请=4 重启=3-4,4 电脑=2
+confirmation	The printer is running out of paper.	打印机纸张用完了。	打印机=1,0-1 纸张=6 用=3-5,3-4,2-5,2-4 完=3-5,3-4,2-5,2-4,4 了=3-5,3-4,2-5,2-4
+confirmation	Please send me the revised schedule by Thursday.	请在周四前将修订后的日程发给我。	请=0 在=6,6-7 周四=7 前=6,6-7 将=1,1-2 修订=4 后=4 的=4 日程=5,3-5,4-5 发给=1,1-2 我=2
+confirmation	If you see a red light, wait until it turns green.	如果你看到红灯，就等到它变绿。	如果=0 你=1 看到=2 红灯=4-5 就=0,6 等到=6-7,6 它=8 变=9 绿=10,9-10
+confirmation	I couldn't remember where I had parked the car.	我记不起我把车停在了哪里。	我=0 记=2,1-2 不=1,1-2 起=2,1-2 我=4 把=6,5-6 车=8,7-8 停=6,5-6 在=6,5-6,3 了=5,5-6,6 哪里=3
+confirmation	The new search box shows results as you type.	新的搜索框会在你输入时显示结果。	新=1 的=1 搜索=2,2-3 框=3,2-3 会=4 在=6 你=7 输入=8 时=6,6-8 显示=4 结果=5
+confirmation	新しいパソコンを買いました。	我买了新电脑。	我=- 买=3,3-5,3-4 了=5,3-5,4-5 新=0 电脑=1
+confirmation	明日までに書類を送ってください。	请在明天之前把文件寄送过来。	请=7,6-7,5-7 在=1,1-2,2,0-2 明天=0 之前=1,1-2,0-2 把=4,3-4 文件=3 寄送=5,5-6,5-7 过来=5,5-6,5-7
+confirmation	この店は日曜日も開いていますか。	这家店周日也营业吗？	这家=0,0-1 店=1 周日=3-4 也=5 营业=6,6-8,6-9 吗=10,9-10
+confirmation	道が混んでいたので、電車で行きました。	因为道路很拥堵，所以我坐电车去了。	因为=6-7 道路=0 很=2,2-5,2-4 拥堵=2,2-5,2-4 所以=6-7 我=- 坐=9,8-9 电车=8 去=10,10-12 了=12,10-12,11-12
+confirmation	窓から山が見えます。	从窗户可以看到山。	从=1,0-1 窗户=0 可以=4,4-5 看到=4,4-5 山=2
+confirmation	La biblioteca está al lado del parque.	图书馆在公园旁边。	图书馆=1,0-1 在=2,2-5,2-4 公园=6,5-6 旁边=4,3-4,3-5,4-5
+confirmation	No olvides apagar la luz al salir.	出门时别忘了关灯。	出门=6,5-6 时=5,5-6 别=0,0-1 忘=1,0-1 了=1,0-1 关灯=2-4
+confirmation	Mi hermana trabaja en un hospital.	我姐姐在一家医院工作。	我=0 姐姐=1 在=3 一=4 家=4,5,4-5 医院=5,4-5 工作=2
+confirmation	¿Dónde puedo comprar billetes de tren?	我在哪里可以购买火车票？	我=1 在=0 哪里=0 可以=1 购买=2 火车票=3-5
+confirmation	Después de la cena salimos a caminar.	晚餐后我们出去散步。	晚餐=3,2-3 后=0,0-1,0-3 我们=4 出去=4,4-6 散步=6,5-6,4-6
+confirmation	La batterie de mon téléphone est presque vide.	我的手机电池几乎没电了。	我=3 的=3 手机=4 电池=1,0-1 几乎=6 没=7,5-7 电=7,1 了=7,5-7
+confirmation	Nous avons réservé une chambre pour deux nuits.	我们预订了一间双人房，住两晚。	我们=0 预订=2,1-2 了=1,1-2,2 一=3 间=3,4,3-4 双人房=4,3-4 住=5,5-7 两=6 晚=7
+confirmation	Le musée est fermé le lundi.	博物馆周一闭馆。	博物馆=1,0-1 周一=5,4-5 闭馆=3,2-3
+confirmation	Cliquez sur le bouton pour télécharger le fichier.	点击按钮下载文件。	点击=0,0-1 按钮=3,2-3 下载=5,4-5 文件=7,6-7
+confirmation	Il fait trop froid pour sortir ce soir.	今晚出门太冷了。	今晚=6-7 出门=5,4-5 太=2 冷=3,2-3 了=2-3,3
+confirmation	Das Wasser ist noch nicht warm.	水还不热。	水=1,0-1 还=3 不=4,4-5 热=5
+confirmation	Wir treffen uns morgen vor dem Bahnhof.	我们明天在火车站前见面。	我们=0 明天=3 在=4,4-6 火车站=6,5-6 前=4,4-6 见面=1,1-2
+confirmation	Bitte speichern Sie die Datei unter einem anderen Namen.	请以其他名称保存该文件。	请=0 以=5 其他=7,6-7 名称=8 保存=1,1-2 该=3,3-4 文件=4,3-4
+confirmation	Die Kinder spielen im Schnee.	孩子们在雪地里玩耍。	孩子=1,0-1 们=1,0-1 在=3,3-4 雪地=4,3-4 里=3,3-4 玩耍=2
+confirmation	Das Konzert beginnt um acht Uhr.	音乐会八点开始。	音乐会=1,0-1 八点=4-5,3-5 开始=2
+confirmation	오늘은 바람이 많이 불어요.	今天风很大。	今天=0 风=1 很=2 大=3,2-3
+confirmation	저는 주말에 친구를 만나요.	我周末会见朋友。	我=0 周末=1 会见=3 朋友=2
+confirmation	이 버스는 어디로 가나요?	这辆公交车去哪里？	这=0 辆=0,1,0-1 公交车=1 去=3 哪里=2
+confirmation	비밀번호를 다시 입력해 주세요.	请重新输入密码。	请=3,2-3 重新=1 输入=2,2-3 密码=0
+confirmation	회의가 끝나면 연락하겠습니다.	会议结束后我会联系您。	会议=0 结束=1 后=1 我会=2 联系=2 您=-
