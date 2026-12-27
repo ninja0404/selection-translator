@@ -156,6 +156,21 @@ import AppKit
     let wrapped = source + "\n" + source
     let repeated = try ScreenText.wordBoxes(in: wrapped, lines: [line, line])
     #expect(repeated[(wrapped as NSString).range(of: "port", options: .backwards)] == port)
+    let partial = try ScreenText.wordBoxes(in: "The port is open for ships", lines: [line])
+    #expect(partial[(source as NSString).range(of: "port")] == port)
+    #expect(partial[NSRange(location: 21, length: 5)] == nil)
+    #expect(try ScreenText.wordBoxes(in: "The port is open for ships", lines: [line, line]).isEmpty)
+}
+
+@Test func inlineFilenameUsesOneHighlightOnTheSameLine() {
+    let file = NSRange(location: 10, length: 9)
+    let name = NSRange(location: 10, length: 6)
+    let ext = NSRange(location: 17, length: 2)
+    let first = CGRect(x: 20, y: 30, width: 46, height: 14)
+    let second = CGRect(x: 70, y: 31, width: 18, height: 12)
+    #expect(ScreenText.bounds(for: file, in: [name: first, ext: second]) == first.union(second))
+    #expect(ScreenText.bounds(for: file, in: [name: first]) == nil)
+    #expect(ScreenText.bounds(for: file, in: [name: first, ext: second.offsetBy(dx: -50, dy: 22)]) == nil)
 }
 
 @Test @MainActor func bubbleBoundsAndCancellation() async throws {

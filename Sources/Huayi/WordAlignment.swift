@@ -5,6 +5,13 @@ struct WordAlignment: Sendable {
     struct Word: Sendable {
         let text: String
         let range: NSRange
+
+        var possessor: String? {
+            let lower = text.lowercased()
+            if lower == "its" { return "it" }
+            guard lower.hasSuffix("’s") || lower.hasSuffix("'s") else { return nil }
+            return String(lower.dropLast(2))
+        }
     }
 
     let source: String
@@ -33,8 +40,27 @@ struct WordAlignment: Sendable {
         translationOffset = translation.range.location
         self.source = source.text
         self.translation = translation.text
-        originals = Self.tokens(source.text, unit: .word, offset: source.range.location)
-        translated = Self.tokens(translation.text, unit: .word, offset: translation.range.location)
+        originals = Self.terms(in: source)
+        translated = Self.terms(in: translation)
+    }
+
+    private static func terms(in sentence: Word) -> [Word] {
+        let text = sentence.text as NSString
+        var words: [Word] = []
+        for word in tokens(sentence.text, unit: .word, offset: sentence.range.location) {
+            if let last = words.last, let first = word.text.first, first.isASCII,
+               last.text.last?.isASCII == true {
+                let gap = NSRange(location: last.range.upperBound - sentence.range.location,
+                                  length: word.range.location - last.range.upperBound)
+                let separator = text.substring(with: gap)
+                if separator.isEmpty || separator == "." {
+                    words[words.count - 1] = Word(text: last.text + separator + word.text, range: NSUnionRange(last.range, word.range))
+                    continue
+                }
+            }
+            words.append(word)
+        }
+        return words
     }
 
     static func tokens(_ text: String, unit: NLTokenUnit, offset: Int = 0) -> [Word] {
@@ -79,6 +105,8 @@ struct WordAlignment: Sendable {
         }
         guard phrase.count == 1, !originals.contains(where: { $0.text.caseInsensitiveCompare(term) == .orderedSame }),
               NLLanguageRecognizer.dominantLanguage(for: source) == .english else { return nil }
+        let possessives = originals.filter { $0.possessor == term.lowercased() }
+        if possessives.count == 1 { return possessives[0].range }
         let tagger = NLTagger(tagSchemes: [.lemma])
         tagger.string = source
         let matches = originals.filter { word in
@@ -89,11 +117,26 @@ struct WordAlignment: Sendable {
         return matches.count == 1 ? matches[0].range : nil
     }
 
+    func repeatedMatches(for word: Word, term: String) -> [NSRange] {
+        let matches = originals.indices.filter { originals[$0].text.caseInsensitiveCompare(term) == .orderedSame }
+        guard (2...4).contains(matches.count), let index = translated.firstIndex(where: { $0.range == word.range }) else { return [] }
+        let adjacent = matches.filter { candidate in
+            [-1, 1].contains { delta in
+                guard translated.indices.contains(index + delta), originals.indices.contains(candidate + delta) else { return false }
+                let neighbor = translated[index + delta].text
+                return neighbor.caseInsensitiveCompare(originals[candidate + delta].text) == .orderedSame && uniqueOriginal(neighbor) != nil
+            }
+        }
+        if adjacent.count == 1 { return [originals[adjacent[0]].range] }
+        guard translated.filter({ $0.text == word.text }).count >= matches.count else { return [] }
+        return matches.map { originals[$0].range }
+    }
+
     func passage(_ word: Word) -> Passage? {
         Passage(text: source, range: NSRange(location: word.range.location - sourceOffset, length: word.range.length))
     }
 
-    func candidates(for term: String) -> [Word] {
+    func candidates(for term: String, at word: Word) -> [Word] {
         let kept = Set(translated.map { $0.text.lowercased() })
         let available = originals.filter { !kept.contains($0.text.lowercased()) }
         let stem = term.lowercased()
@@ -101,7 +144,12 @@ struct WordAlignment: Sendable {
             let text = $0.text.lowercased()
             return text == stem || (min(text.count, stem.count) >= 4 && (text.hasPrefix(stem) || stem.hasPrefix(text)))
         }
-        return similar.isEmpty ? available : similar
+        if !similar.isEmpty { return similar }
+        guard let index = translated.firstIndex(where: { $0.range == word.range }),
+              let left = translated[..<index].reversed().lazy.compactMap({ uniqueOriginal($0.text) }).first,
+              let right = translated[(index + 1)...].lazy.compactMap({ uniqueOriginal($0.text) }).first,
+              left.upperBound < right.location else { return available }
+        return available.filter { left.upperBound <= $0.range.location && $0.range.upperBound <= right.location }
     }
 }
 
@@ -121,13 +169,18 @@ actor WordMatcher {
     }
 
     private func resolve(_ word: WordAlignment.Word, in sentence: WordAlignment, engine: LocalTranslator, prompt: String) async throws -> [NSRange] {
+        if word.text == "的", sentence.originals.contains(where: { $0.possessor != nil }),
+           let noun = sentence.translated.first(where: { $0.range.upperBound == word.range.location && $0.text != "的" }) {
+            let owner = try await originals(for: noun, in: sentence, using: engine)
+            if owner.count == 1, sentence.originals.contains(where: { $0.range == owner[0] && $0.possessor != nil }) {
+                return owner
+            }
+        }
         let term = try await engine.reverse(prompt)
         if let match = sentence.originalPhrase(term) { return [match] }
-        let repeated = sentence.originals.filter { $0.text.caseInsensitiveCompare(term) == .orderedSame }
-        if (2...4).contains(repeated.count), sentence.translated.filter({ $0.text == word.text }).count >= repeated.count {
-            return repeated.map(\.range)
-        }
-        let candidates = sentence.candidates(for: term)
+        let repeated = sentence.repeatedMatches(for: word, term: term)
+        if !repeated.isEmpty { return repeated }
+        let candidates = sentence.candidates(for: term, at: word)
         guard candidates.count <= 28, sentence.source.utf16.count <= 360 else { return [] }
         var matches = [NSRange]()
         for original in candidates {

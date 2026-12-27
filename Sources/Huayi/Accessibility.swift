@@ -30,8 +30,8 @@ private extension AXUIElement {
         return error == .success ? result : nil
     }
 
-    func element(_ name: String) -> AXUIElement? {
-        guard let object = value(name), CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
+    func element(_ name: String, _ argument: CFTypeRef? = nil) -> AXUIElement? {
+        guard let object = value(name, argument), CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
         return (object as! AXUIElement)
     }
 
@@ -90,7 +90,7 @@ actor SelectionReader {
     private var trackedMarker: AXTextMarkerRange?
     private var trackedText: String?
     private var wordMarkers: [AXTextMarker] = []
-    private var endpoints: [AXUIElement?] = []
+    private var endpoints: (anchor: AXUIElement?, hit: AXUIElement?) = (nil, nil)
     private var wordViewport = CGRect.zero
     private var recognition: (frame: CGRect, task: Task<[NSRange: CGRect], Error>)?
 
@@ -242,7 +242,7 @@ actor SelectionReader {
             trackedMarker = mark
             wordMarkers = orderedMark.map { [AXTextMarkerRangeCopyStartMarker($0)] } ?? []
             trackedText = raw
-            endpoints = [hit, anchor]
+            endpoints = (anchor, hit)
             wordViewport = viewport
             best = Capture(passage: passage, bounds: rect ?? best?.bounds)
             if passage.hasContext || pages.isEmpty { break }
@@ -305,8 +305,7 @@ actor SelectionReader {
         if let box = textBounds(on: node, word: word, offset: offset, text: text, expected: String(selection[token])) {
             return box
         }
-        guard !Task.isCancelled, let pid = screenPID,
-              let frame = visibleLine(selection, in: endpoints, viewport: wordViewport)?.bounds,
+        guard !Task.isCancelled, let pid = screenPID, let frame = wordRegion(for: selection),
               frame.width <= 1600, frame.height <= 600 else { return nil }
         if recognition?.frame != frame {
             recognition?.task.cancel()
@@ -319,12 +318,39 @@ actor SelectionReader {
         do {
             guard let boxes = try await recognition?.task.value,
                   !Task.isCancelled, tracked === node, compareSelection(on: node) == true,
-                  visibleLine(selection, in: endpoints, viewport: wordViewport)?.bounds == frame else { return nil }
-            return boxes[word]
+                  wordRegion(for: selection) == frame else { return nil }
+            return ScreenText.bounds(for: word, in: boxes)
         } catch {
             if !Task.isCancelled { Self.log.debug("selection: local word positions unavailable") }
             return nil
         }
+    }
+
+    func wordRegion(for selection: String) -> CGRect? {
+        if let line = visibleLine(selection, in: [endpoints.hit, endpoints.anchor], viewport: wordViewport) { return line.bounds }
+        guard let node = tracked, let mark = trackedMarker else { return nil }
+        func leaf(_ marker: AXTextMarker) -> AXUIElement? {
+            let item = node.element(kAXUIElementForTextMarkerParameterizedAttribute, marker)
+            return item?.value(kAXRoleAttribute) as? String == kAXStaticTextRole ? item : nil
+        }
+        let start = leaf(AXTextMarkerRangeCopyStartMarker(mark)) ?? endpoints.anchor
+        let end = leaf(AXTextMarkerRangeCopyEndMarker(mark)) ?? endpoints.hit
+        guard let start, let end, let a = start.rect("AXFrame"), let b = end.rect("AXFrame") else { return nil }
+        if CFEqual(start, end) { return visibleLine(selection, in: [start], viewport: wordViewport)?.bounds }
+        func ancestors(_ leaf: AXUIElement) -> [AXUIElement] {
+            var result = [leaf]
+            while result.count < 7, let parent = result.last?.element(kAXParentAttribute),
+                  parent.value(kAXRoleAttribute) as? String != "AXWebArea" {
+                result.append(parent)
+            }
+            return result
+        }
+        let parents = ancestors(start)
+        guard let block = ancestors(end).first(where: { item in parents.contains { CFEqual($0, item) } }),
+              let column = block.rect("AXFrame") else { return nil }
+        let rows = a.union(b)
+        let region = CGRect(x: column.minX, y: rows.minY, width: column.width, height: rows.height)
+        return wordViewport.contains(region) ? region : nil
     }
 
     private func textBounds(on node: AXUIElement, word: NSRange, offset: Int, text: String, expected: String) -> CGRect? {
@@ -367,7 +393,7 @@ actor SelectionReader {
         trackedText = nil
         trackedMarker = nil
         wordMarkers.removeAll()
-        endpoints.removeAll()
+        endpoints = (nil, nil)
         recognition?.task.cancel()
         recognition = nil
     }

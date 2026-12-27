@@ -42,7 +42,12 @@ import AppKit
             let b = try #require(await reader.bounds(for: second, in: source))
             #expect(a.maxX < b.minX)
             #expect(a.width > 10 && b.width > 10)
-            if mode.hasSuffix("Web") { #expect(a.contains(point)) }
+            if mode.hasSuffix("Web") {
+                #expect(a.contains(point))
+                let region = try #require(await reader.wordRegion(for: source))
+                #expect(region.contains(CGPoint(x: a.midX, y: a.midY)))
+                #expect(region.contains(CGPoint(x: b.midX, y: b.midY)))
+            }
             #expect(await reader.unchanged())
             #expect(await reader.bounds(for: first, in: "different text") == nil)
             #expect(await reader.bounds(for: NSRange(location: -1, length: 4), in: source) == nil)

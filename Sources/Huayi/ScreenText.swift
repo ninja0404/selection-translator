@@ -79,16 +79,47 @@ enum ScreenText {
         func key(_ word: WordAlignment.Word) -> String {
             word.text.replacingOccurrences(of: "’", with: "'").lowercased()
         }
-        guard !source.isEmpty else { return [:] }
-        let matches = found.map { key($0.1) }.ranges(of: source.map(key))
-        guard matches.count == 1, let match = matches.first else { return [:] }
+        let matches = align(source.map(key), with: found.map { key($0.1) })
         var boxes = [NSRange: CGRect]()
-        for (original, (line, word)) in zip(source, found[match]) {
+        for (i, j) in matches {
+            let (line, word) = found[j]
             guard let range = Range(word.range, in: line.text),
                   let box = try line.candidate.boundingBox(for: range) else { continue }
-            boxes[original.range] = line.screenRect(box.boundingBox).integral
+            boxes[source[i].range] = line.screenRect(box.boundingBox).integral
         }
         return boxes
+    }
+
+    private static func align(_ source: [String], with found: [String]) -> [(Int, Int)] {
+        guard !source.isEmpty else { return [] }
+        if let match = found.firstRange(of: source) {
+            guard found[(match.lowerBound + 1)...].firstRange(of: source) == nil else { return [] }
+            return Array(zip(source.indices, match))
+        }
+        guard source.count >= 6 else { return [] }
+        let positions = Dictionary(grouping: found.indices, by: { found[$0] })
+        var result = [(Int, Int)]()
+        for i in source.indices {
+            guard let candidates = positions[source[i]] else { continue }
+            let matches = candidates.filter { j in
+                [-1, 1].contains { step in
+                    source.indices.contains(i + step) && found.indices.contains(j + step) && source[i + step] == found[j + step]
+                }
+            }
+            guard matches.count == 1, let j = matches.first else { continue }
+            guard j > (result.last?.1 ?? -1) else { return [] }
+            result.append((i, j))
+        }
+        return result.count * 3 >= source.count * 2 ? result : []
+    }
+
+    static func bounds(for range: NSRange, in boxes: [NSRange: CGRect]) -> CGRect? {
+        if let exact = boxes[range] { return exact }
+        let parts = boxes.filter { $0.key.location >= range.location && $0.key.upperBound <= range.upperBound }
+        guard parts.keys.contains(where: { $0.location == range.location }),
+              parts.keys.contains(where: { $0.upperBound == range.upperBound }),
+              let first = parts.values.first, parts.values.allSatisfy({ $0.minY <= first.midY && first.midY <= $0.maxY }) else { return nil }
+        return parts.values.reduce(CGRect.null) { $0.union($1) }
     }
 
     static func augment(_ selection: String, at anchor: CGRect, lines: [Line]) -> Passage {

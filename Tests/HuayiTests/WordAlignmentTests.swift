@@ -26,6 +26,34 @@ import Testing
     #expect(single.directMatch(try #require(single.translated.first)) == NSRange(location: 0, length: 4))
 }
 
+@Test(.enabled(if: Weights.installed)) func inlineCodeAndPossessiveInBrowserSentence() async throws {
+    let source = "Added a start-up warning and a /status line when auto memory’s MEMORY.md is over its 200-line or 25KB load limit"
+    let translation = "当自动记忆的 MEMORY.md 超过其 200 行或 25KB 加载限制时，增加了启动提示和 /status 行。"
+    let sentence = WordAlignment(source: source, translation: translation)
+    let engine = LocalTranslator()
+    let matcher = WordMatcher()
+    let terms = ["当": "when", "自动": "auto", "记忆": "memory’s", "MEMORY.md": "MEMORY.md", "超过": "over",
+                 "200": "200", "或": "or", "25KB": "25KB", "加载": "load", "限制": "limit", "时": "when",
+                 "增加": "Added", "启动": "start", "提示": "warning", "和": "and", "status": "status",
+                 "的": "memory’s", "其": "its", "了": "Added"]
+    for (term, original) in terms {
+        guard let word = sentence.translated.first(where: { $0.text == term }) else {
+            Issue.record("缺少译词 \(term)")
+            continue
+        }
+        let found = try await matcher.originals(for: word, in: sentence, using: engine)
+        let originalWord = try #require(sentence.originals.first { $0.text == original })
+        #expect(found == [originalWord.range], "\(term)")
+    }
+    let rows = sentence.translated.filter { $0.text == "行" }
+    try #require(rows.count == 2)
+    for (word, options) in zip(rows, [NSString.CompareOptions.backwards, []]) {
+        let found = try await matcher.originals(for: word, in: sentence, using: engine)
+        #expect(found == [(source as NSString).range(of: "line", options: options)])
+    }
+    await engine.unload()
+}
+
 @Test(.enabled(if: Weights.installed)) func realWordAlignment() async throws {
     let engine = LocalTranslator()
     for (source, result, terms) in [
