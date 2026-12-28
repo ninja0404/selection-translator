@@ -12,7 +12,7 @@ import AppKit
     let bubble = Bubble()
     let frame = NSScreen.screens[0].frame
     let benchmark = ProcessInfo.processInfo.environment["HUAYI_BENCHMARK"] == "1"
-    for mode in ["privateWindow", "painted", "sentence", "sentenceWeb", "sentenceReverseWeb", "wrappedWeb", "native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
+    for mode in ["privateWindow", "painted", "chineseWeb", "sentence", "sentenceWeb", "sentenceReverseWeb", "wrappedWeb", "native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
         let process = Process()
         let output = Pipe()
         process.standardOutput = output
@@ -59,6 +59,14 @@ import AppKit
         if mode == "clearedWeb" {
             #expect(capture == nil)
             #expect(await !reader.unchanged())
+            continue
+        }
+        if mode == "chineseWeb" {
+            let passage = try #require(capture?.passage)
+            #expect(passage.selection == "先查看最新披露与机")
+            #expect(passage.after.hasPrefix("会。"))
+            #expect(!TextPolicy.accepts(passage, manual: false))
+            #expect(TextPolicy.accepts(passage, manual: true))
             continue
         }
         if mode == "wrappedWeb" {

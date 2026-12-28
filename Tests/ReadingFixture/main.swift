@@ -40,6 +40,14 @@ import WebKit
             window.contentView = view
             window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(view)
+            if mode == "chineseWeb" {
+                view.loadHTMLString("""
+                  <html><body style="font: 18px -apple-system">
+                  <p>最近一批榜单已过期</p><p>可<span id="word">先查看最新披露与机</span>会。</p>
+                  </body></html>
+                  """, baseURL: nil)
+                return
+            }
             if mode == "wrappedWeb" {
                 view.loadHTMLString("""
                   <html><body style="font: 16px -apple-system">

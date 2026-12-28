@@ -31,6 +31,42 @@ import AppKit
     #expect(!TextPolicy.accepts(Passage(String(repeating: "a ", count: 1100)), manual: true))
 }
 
+@Test func automaticSelectionSkipsChineseEvenOnMultilingualPages() {
+    let fragment = "先查看最新披露与机"
+    let previous = "最近一批榜单已过期\n上次计算 2026-12-22 15:15\n可"
+    let ignored = [
+        Passage(fragment), Passage(fragment, before: previous, after: "会。"),
+        Passage(fragment, before: "ランキング\n可", after: "会"),
+        Passage(fragment, before: "可", after: "会。次のページに進む"),
+        Passage("可先查看最新披露与机会。"), Passage("推荐、热门"), Passage("《最新公告》"),
+        Passage("「查看详情」"), Passage("【提示】已过期"), Passage("已更新", before: "詳細はこちら\n"),
+        Passage("查看", after: "最新披露与机会。日本語はこちら"),
+        Passage("东京"), Passage("東京"), Passage("最新機会"), Passage("繁體中文，版本 2.1"),
+        Passage("2026 年 12 月 22 日 15:15"), Passage("已过期 ✅"), Passage("先查看\u{200B}最新消息"),
+        Passage("请打开 Google Chrome 并检查更新"), Passage("下载 PDF"), Passage("Wi-Fi 设置"),
+        Passage("今日 BTC"), Passage("查看 GitHub Actions 日志"), Passage("使用 OpenRouter API")
+    ]
+    for passage in ignored {
+        #expect(!TextPolicy.accepts(passage, manual: false), "\(passage.marked) should stay quiet")
+        #expect(TextPolicy.accepts(passage, manual: true))
+    }
+}
+
+@Test func foreignSelectionsKeepTheirOwnLanguage() {
+    let foreign = [
+        Passage("banked resets", before: "请问 ", after: " 是什么？"),
+        Passage("Chrome", before: "打开 ", after: " 浏览器"), Passage("The label is 中文."),
+        Passage("Please choose 简体中文 in the settings."), Passage("日本語を学ぶ"), Passage("한국어"),
+        Passage("次の更新。"), Passage("大韓民國의 역사"), Passage("understand", before: "《", after: "》"),
+        Passage("手紙", before: "彼から", after: "が届きました。"),
+        Passage("東京", before: "明日は", after: "。"), Passage("駅", after: "に着いた。"),
+        Passage("手紙", before: "「", after: "」を読みました。")
+    ]
+    for passage in foreign {
+        #expect(TextPolicy.accepts(passage, manual: false), "\(passage.marked) should translate")
+    }
+}
+
 @Test func noPaidRouting() throws {
     let network = Passage("port", before: "The ", after: " is open.\nThe server is listening.")
     #expect(throws: TranslationError.self) { try Router.request(for: network, key: "", model: .gemma26) }

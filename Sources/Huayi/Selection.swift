@@ -1,5 +1,4 @@
 import Foundation
-import NaturalLanguage
 
 struct Passage: Hashable, Codable, Sendable {
     let before: String
@@ -66,12 +65,14 @@ enum TextPolicy {
         guard text.rangeOfCharacter(from: .letters) != nil else { return false }
         if text.range(of: #"(?i)^(?:https?://|www\.|file:|(?:~|\.\.?)?/)\S+$|^\S+@\S+\.\S+$|^[a-z0-9]*_[a-z0-9_]+$"#, options: .regularExpression) != nil { return false }
         if text.range(of: #"^[a-z]+[A-Z][A-Za-z0-9]*$"#, options: .regularExpression) != nil { return false }
-        if text.range(of: #"[\p{Hiragana}\p{Katakana}\p{Hangul}]"#, options: .regularExpression) != nil { return true }
-        if text.range(of: #"\p{Han}"#, options: .regularExpression) == nil { return true }
-        let context = String(passage.before.suffix(80)) + text + String(passage.after.prefix(80))
-        if context.range(of: #"[\p{Hiragana}\p{Katakana}]"#, options: .regularExpression) != nil && text.count < 12 { return true }
-        let language = NLLanguageRecognizer.dominantLanguage(for: text)
-        return language != .simplifiedChinese && language != .traditionalChinese && language != nil
+        // Script extensions include punctuation shared by Chinese and Japanese, such as 。 and 、.
+        guard text.contains(#/\p{sc=Han}/#) else { return true }
+        if text.contains(#/[\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/#) { return true }
+        let otherWords = text.matches(of: #/[\p{L}--\p{sc=Han}]+/#).count
+        if otherWords > 0 { return otherWords > text.matches(of: #/\p{sc=Han}/#).count }
+        guard text.count < 12 else { return false }
+        return passage.before.contains(#/[\p{sc=Hiragana}\p{sc=Katakana}][\p{Zs}\p{Ps}\p{Pi}]*\z/#) ||
+            passage.after.contains(#/\A[\p{Zs}\p{Pe}\p{Pf}]*[\p{sc=Hiragana}\p{sc=Katakana}]/#)
     }
 }
 
