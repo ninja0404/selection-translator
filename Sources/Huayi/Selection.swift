@@ -12,8 +12,9 @@ struct Passage: Hashable, Codable, Sendable {
         let start = selection.firstIndex(where: { !$0.isWhitespace }) ?? selection.endIndex
         let end = selection.lastIndex(where: { !$0.isWhitespace }).map { selection.index(after: $0) } ?? start
         self.selection = String(selection[start..<end])
-        self.before = Self.nearby(before + selection[..<start], reverse: true)
-        self.after = Self.nearby(selection[end...] + after, reverse: false)
+        let left = Self.nearby(before + selection[..<start], reverse: true)
+        let right = Self.nearby(selection[end...] + after, reverse: false)
+        (self.before, self.after) = Self.context(for: self.selection, before: left, after: right)
     }
 
     init?(unique selection: String, in line: String) {
@@ -25,6 +26,39 @@ struct Passage: Hashable, Codable, Sendable {
     init?(text: String, range: NSRange) {
         guard range.length > 0, let range = Range(range, in: text) else { return nil }
         self.init(String(text[range]), before: String(text[..<range.lowerBound]), after: String(text[range.upperBound...]))
+    }
+
+    private static func context(for word: String, before: String, after: String) -> (String, String) {
+        guard before.contains("/") || after.contains("/"), word.wholeMatch(of: #/\p{L}+/#) != nil else {
+            return (before, after)
+        }
+        let text = before + word + after
+        let selection = NSRange(location: before.utf16.count, length: word.utf16.count)
+        guard let target = Range(selection, in: text), !TextPolicy.hasCredential(text) else { return (before, after) }
+
+        // A path can resemble a long key. Only detach a complete word, never a fragment of an opaque token.
+        let path = #/(?:~|\.\.?)?(?:/[A-Za-z][A-Za-z0-9._-]{0,31}){2,}/?/#
+        let paths = text.matches(of: #/[A-Za-z0-9+/_=.~:@?%-]+/#).compactMap { token -> Range<String.Index>? in
+            guard token.0.wholeMatch(of: path) != nil else { return nil }
+            if token.range.overlaps(target), !token.0.matches(of: #/[a-zA-Z0-9]+/#).contains(where: { $0.range == target }) {
+                return nil
+            }
+            return token.range
+        }
+        guard !paths.isEmpty else { return (before, after) }
+
+        func clean(_ part: Substring) -> String {
+            var rest = part
+            var result = ""
+            for path in paths {
+                let overlap = path.clamped(to: rest.startIndex..<rest.endIndex)
+                if overlap.isEmpty { continue }
+                result += rest[..<overlap.lowerBound]
+                rest = rest[overlap.upperBound...]
+            }
+            return result + rest
+        }
+        return (clean(text[..<target.lowerBound]), clean(text[target.upperBound...]))
     }
 
     private static func nearby(_ value: String, reverse: Bool) -> String {
@@ -52,8 +86,12 @@ enum TextPolicy {
         "com.apple.terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.", "com.github.wez.wezterm"
     ]
 
+    fileprivate static func hasCredential(_ text: String) -> Bool {
+        text.range(of: #"(?i)(?:sk-(?:or-v1-)?[a-z0-9_-]{14,}|(?:gh[pousr]_|github_pat_|AKIA|xox[baprs]-)[a-z0-9_-]{12,}|-----BEGIN .{0,20}PRIVATE KEY|(?:password|passwd|secret|token|api[_ -]?key|密码|验证码)\s*["']?\s*[:=：]|bearer\s+[a-z0-9._-]{8,})"#, options: .regularExpression) != nil
+    }
+
     static func isSensitive(_ text: String) -> Bool {
-        text.range(of: #"(?i)(?:sk-(?:or-v1-)?[a-z0-9_-]{14,}|(?:gh[pousr]_|github_pat_|AKIA|xox[baprs]-)[a-z0-9_-]{12,}|-----BEGIN .{0,20}PRIVATE KEY|(?:password|passwd|secret|token|api[_ -]?key|密码|验证码)\s*["']?\s*[:=：]|bearer\s+[a-z0-9._-]{8,}|\b[a-z0-9+/_-]{40,}={0,2}\b)"#, options: .regularExpression) != nil
+        hasCredential(text) || text.range(of: #"(?i)\b[a-z0-9+/_-]{40,}={0,2}\b"#, options: .regularExpression) != nil
     }
 
     static func accepts(_ passage: Passage, manual: Bool) -> Bool {

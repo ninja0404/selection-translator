@@ -4,7 +4,7 @@ import Testing
 
 private let viewport = CGRect(x: -450, y: 52, width: 350, height: 130)
 
-private func message(_ rows: [(String, CGRect)], highlight: NSColor?, extra: String = "") throws -> CGImage {
+private func message(_ rows: [(String, CGRect)], highlight: NSColor?, extra: String = "", textInset: CGFloat = 3) throws -> CGImage {
     let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 700, pixelsHigh: 260,
         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
         bytesPerRow: 0, bitsPerPixel: 0))
@@ -22,7 +22,7 @@ private func message(_ rows: [(String, CGRect)], highlight: NSColor?, extra: Str
             highlight.setFill()
             box.fill()
         }
-        (text as NSString).draw(at: CGPoint(x: box.minX, y: box.minY + 3), withAttributes: attributes)
+        (text as NSString).draw(at: CGPoint(x: box.minX, y: box.minY + textInset), withAttributes: attributes)
         (extra as NSString).draw(at: CGPoint(x: box.maxX + 7, y: box.minY + 3), withAttributes: attributes)
     }
     return try #require(bitmap.cgImage)
@@ -49,6 +49,17 @@ private func message(_ rows: [(String, CGRect)], highlight: NSColor?, extra: Str
     #expect(try ScreenText.highlighted(in: selected, crop: viewport, start: right, end: before)?.bounds == capture.bounds)
     #expect(try ScreenText.highlighted(in: selected, crop: viewport, start: before, end: beyond) == nil)
     #expect(try ScreenText.highlighted(in: selected, crop: viewport, start: left, end: before) == nil)
+}
+
+@Test func screenSelectionWithDescendersAtTheLowerEdge() throws {
+    let row = CGRect(x: 90, y: 44, width: 61, height: 20)
+    let left = CGPoint(x: viewport.minX + row.minX, y: viewport.minY + row.midY)
+    let right = CGPoint(x: left.x + row.width, y: left.y)
+    let blue = NSColor(srgbRed: 0.78, green: 0.84, blue: 0.92, alpha: 1)
+    let selected = try message([("redesign", row)], highlight: blue, extra: "screen", textInset: -3)
+    let capture = try #require(try ScreenText.highlighted(in: selected, crop: viewport, start: left, end: right))
+    #expect(capture.passage.selection == "redesign")
+    #expect(capture.bounds == row.offsetBy(dx: viewport.minX, dy: viewport.minY))
 }
 
 @Test func screenSelectionSeparatesContextAndWrappedLines() throws {

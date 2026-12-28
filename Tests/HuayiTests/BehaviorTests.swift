@@ -67,6 +67,46 @@ import AppKit
     }
 }
 
+@Test func wordsInPathsInChineseProse() throws {
+    let folder = "/Users/reader/workspace/"
+    let sentence = "已清理临时目录（\(folder)api-asset-redesign、\(folder)web-asset-redesign、\(folder)web-markets-align）。"
+    for word in ["redesign", "asset", "align", "workspace"] {
+        let range = (sentence as NSString).range(of: word, options: .backwards)
+        let passage = try #require(Passage(text: sentence, range: range))
+        #expect(passage.selection == word)
+        #expect(TextPolicy.accepts(passage, manual: false))
+        #expect(passage.before.contains("已清理") && passage.after.contains("）。"))
+        #expect(!passage.marked.contains(folder))
+    }
+    let embedded = Passage("layout", before: "目录 ~/projects/mobile/settings_", after: "_preview.swift 已更新")
+    #expect(TextPolicy.accepts(embedded, manual: false))
+    #expect(!embedded.marked.contains("projects/"))
+    let ordinary = Passage("worktree", before: "临时 ", after: " 位于 \(folder)web-asset-redesign。")
+    #expect(TextPolicy.accepts(ordinary, manual: false))
+    #expect(!ordinary.marked.contains(folder))
+    #expect(Passage("redesign", before: folder + "web-asset-") == Passage("redesign"))
+    #expect(!TextPolicy.accepts(Passage("临时目录", after: "位于 \(folder)web-asset-redesign。"), manual: false))
+    #expect(!TextPolicy.accepts(Passage(folder + "web-asset-redesign"), manual: false))
+    #expect(!TextPolicy.accepts(Passage(sentence), manual: false))
+}
+
+@Test func pathWordsDoNotBypassCredentialChecks() {
+    let prefix = "/Users/reader/workspace/cache/"
+    for passage in [
+        Passage("middle", before: prefix + "sk-or-v1-abcd-", after: "-12345678"),
+        Passage("middle", before: prefix + "ghp_example_", after: "_12345678"),
+        Passage("middle", before: "API_KEY=" + prefix + "web-"),
+        Passage("middle", before: prefix + String(repeating: "x", count: 40) + "-"),
+        Passage("middle", before: prefix + "path-", after: " " + String(repeating: "Y", count: 44)),
+        Passage("middle", before: "https://example.org/downloads/" + String(repeating: "a", count: 30) + "/"),
+        Passage("middle", before: String(repeating: "a", count: 30) + "/abcd/xyz-"),
+        Passage("middle", before: prefix + "verylongopaque", after: "content")
+    ] {
+        #expect(!TextPolicy.accepts(passage, manual: false))
+        #expect(!TextPolicy.accepts(passage, manual: true))
+    }
+}
+
 @Test func noPaidRouting() throws {
     let network = Passage("port", before: "The ", after: " is open.\nThe server is listening.")
     #expect(throws: TranslationError.self) { try Router.request(for: network, key: "", model: .gemma26) }

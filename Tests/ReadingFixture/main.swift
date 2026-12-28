@@ -48,6 +48,16 @@ import WebKit
                   """, baseURL: nil)
                 return
             }
+            if mode == "pathWeb" {
+                view.loadHTMLString("""
+                  <html><body style="font: 16px -apple-system">
+                  <p>清理确认</p>
+                  <p>已清理临时目录（<code>/Users/reader/workspace/api-asset-redesign</code>、
+                  <code id="word">/Users/reader/workspace/web-asset-redesign</code>）。</p>
+                  </body></html>
+                  """, baseURL: nil)
+                return
+            }
             if mode == "wrappedWeb" {
                 view.loadHTMLString("""
                   <html><body style="font: 16px -apple-system">
@@ -99,8 +109,11 @@ import WebKit
             if (\(mode == "web" || mode == "clearedWeb")) selection.selectAllChildren(word);
             if (\(mode == "clearedWeb")) setTimeout(() => selection.removeAllRanges(), \(delay));
             else if (\(mode == "sentenceReverseWeb")) selection.setBaseAndExtent(word.lastChild, word.lastChild.length, word.firstChild, 1);
-            else if (\(mode != "web")) setTimeout(() => selection.selectAllChildren(word), \(delay));
-            const rect = (word.querySelector('b') || word).getBoundingClientRect();
+            else if (\(mode == "pathWeb")) {
+                const path = word.firstChild;
+                selection.setBaseAndExtent(path, path.data.lastIndexOf('-') + 1, path, path.length);
+            } else if (\(mode != "web")) setTimeout(() => selection.selectAllChildren(word), \(delay));
+            const rect = (\(mode == "pathWeb") ? selection.getRangeAt(0) : word.querySelector('b') || word).getBoundingClientRect();
             [rect.x,rect.y,rect.width,rect.height];
             """) { values, _ in
                 guard let values = values as? [Double] else { exit(1) }

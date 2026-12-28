@@ -12,7 +12,7 @@ import AppKit
     let bubble = Bubble()
     let frame = NSScreen.screens[0].frame
     let benchmark = ProcessInfo.processInfo.environment["HUAYI_BENCHMARK"] == "1"
-    for mode in ["privateWindow", "painted", "chineseWeb", "sentence", "sentenceWeb", "sentenceReverseWeb", "wrappedWeb", "native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
+    for mode in ["privateWindow", "painted", "chineseWeb", "pathWeb", "sentence", "sentenceWeb", "sentenceReverseWeb", "wrappedWeb", "native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
         let process = Process()
         let output = Pipe()
         process.standardOutput = output
@@ -67,6 +67,26 @@ import AppKit
             #expect(passage.after.hasPrefix("会。"))
             #expect(!TextPolicy.accepts(passage, manual: false))
             #expect(TextPolicy.accepts(passage, manual: true))
+            continue
+        }
+        if mode == "pathWeb" {
+            let passage = try #require(capture?.passage)
+            let anchor = try #require(capture?.bounds)
+            #expect(passage.selection == "redesign")
+            #expect(anchor.contains(point))
+            #expect(passage.before.contains("已清理"))
+            try #require(TextPolicy.accepts(passage, manual: false))
+            if Weights.installed {
+                let translation = try await engine.translate(passage)
+                let rect = Placement.flip(anchor, desktopTop: frame.maxY)
+                bubble.show(translation, selection: rect, pointer: CGPoint(x: rect.midX, y: rect.midY))
+                defer { bubble.hide() }
+                print("\(mode) · \(passage.selection) → \(translation)")
+                #expect(translation.contains("设计") || translation.contains("改版"))
+                #expect(bubble.panel.isVisible && bubble.panel.accessibilityLabel() == translation)
+                #expect(!bubble.panel.isKeyWindow && !bubble.panel.frame.intersects(rect))
+                #expect(await reader.unchanged())
+            }
             continue
         }
         if mode == "wrappedWeb" {

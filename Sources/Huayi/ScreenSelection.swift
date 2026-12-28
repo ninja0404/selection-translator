@@ -21,10 +21,12 @@ extension ScreenText {
         var selected = [Line]()
         for band in bands {
             try Task.checkCancellation()
-            let pixels = band.offsetBy(dx: -crop.minX, dy: -crop.minY)
+            // Keep the exact horizontal selection, but leave room for strokes that extend above or below it.
+            let area = bands.count == 1 ? band.insetBy(dx: 0, dy: -2).intersection(crop) : band
+            let pixels = area.offsetBy(dx: -crop.minX, dy: -crop.minY)
                 .applying(CGAffineTransform(scaleX: CGFloat(image.width) / crop.width, y: CGFloat(image.height) / crop.height))
             guard let part = image.cropping(to: pixels) else { return nil }
-            let lines = try recognize(part, crop: band)
+            let lines = try recognize(part, crop: area).filter { (band.minY...band.maxY).contains($0.rect.midY) }
             let ink = lines.reduce(CGRect.null) { $0.union($1.rect) }
             guard !lines.isEmpty, ink.width >= band.width * 0.67, ink.height >= band.height * 0.36 else { return nil }
             selected.append(contentsOf: lines)
@@ -44,11 +46,11 @@ extension ScreenText {
 }
 
 private enum Highlight {
-    private static func similar(_ a: UInt32, _ b: UInt32) -> Bool {
+    private static func similar(_ a: UInt32, _ b: UInt32, tolerance: Int = 6) -> Bool {
         if a == b { return true }
-        return abs(Int(a & 255) - Int(b & 255)) <= 6 &&
-            abs(Int((a >> 8) & 255) - Int((b >> 8) & 255)) <= 6 &&
-            abs(Int((a >> 16) & 255) - Int((b >> 16) & 255)) <= 6
+        return abs(Int(a & 255) - Int(b & 255)) <= tolerance &&
+            abs(Int((a >> 8) & 255) - Int((b >> 8) & 255)) <= tolerance &&
+            abs(Int((a >> 16) & 255) - Int((b >> 16) & 255)) <= tolerance
     }
 
     struct Band {
@@ -84,10 +86,26 @@ private enum Highlight {
                 spans[span] = (spans[span]?.lowerBound ?? y)...y
             }
         }
-        let bands = spans.compactMap { span, rows -> Band? in
-            guard rows.lowerBound > 0, rows.upperBound + 1 < h else { return nil }
-            let color = pixels[rows.lowerBound * w + span.lowerBound]
-            guard similar(color, pixels[rows.upperBound * w + span.lowerBound]) else { return nil }
+        let bands = spans.compactMap { span, strips -> Band? in
+            var rows = strips
+            let color = pixels[strips.lowerBound * w + span.lowerBound]
+            let clipped = CGFloat(strips.count) * sy < 9
+            let tolerance = clipped ? 16 : 6
+            if clipped {
+                // Descenders can cover the lower strip. Follow both sharp sides through the ink and any subtle shadow.
+                guard abs(start.y - end.y) <= 9, CGFloat(strips.count) * sy >= 2 else { return nil }
+                func continues(_ y: Int) -> Bool {
+                    let left = y * w + span.lowerBound, right = y * w + span.upperBound - 1
+                    return similar(pixels[left], color, tolerance: tolerance) && similar(pixels[left], pixels[right]) &&
+                        !similar(pixels[left - 1], pixels[left]) && !similar(pixels[right + 1], pixels[right])
+                }
+                var top = strips.lowerBound, bottom = strips.upperBound
+                while top > 0 && continues(top - 1) { top -= 1 }
+                while bottom + 1 < h && continues(bottom + 1) { bottom += 1 }
+                rows = top...bottom
+            }
+            guard rows.lowerBound > 0, rows.upperBound + 1 < h,
+                  similar(color, pixels[rows.upperBound * w + span.lowerBound], tolerance: tolerance) else { return nil }
             let rect = CGRect(x: crop.minX + CGFloat(span.lowerBound) * sx, y: crop.minY + CGFloat(rows.lowerBound) * sy,
                               width: CGFloat(span.count) * sx, height: CGFloat(rows.count) * sy)
             guard rect.height >= 9, rect.height <= abs(start.y - end.y) + 44,
@@ -102,7 +120,7 @@ private enum Highlight {
             }
             guard sides * 3 >= rows.count * 2 else { return nil }
             guard rows.allSatisfy({ y in
-                span.count(where: { similar(pixels[y * w + $0], color) }) * 5 >= span.count
+                span.count(where: { similar(pixels[y * w + $0], color, tolerance: tolerance) }) * 5 >= span.count
             }) else { return nil }
             return Band(rect: rect, color: color, topEdge: top, bottomEdge: bottom)
         }.sorted { $0.rect.minY < $1.rect.minY }
