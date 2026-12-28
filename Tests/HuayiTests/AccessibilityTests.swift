@@ -12,7 +12,7 @@ import AppKit
     let bubble = Bubble()
     let frame = NSScreen.screens[0].frame
     let benchmark = ProcessInfo.processInfo.environment["HUAYI_BENCHMARK"] == "1"
-    for mode in ["sentence", "sentenceWeb", "sentenceReverseWeb", "wrappedWeb", "native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
+    for mode in ["privateWindow", "painted", "sentence", "sentenceWeb", "sentenceReverseWeb", "wrappedWeb", "native", "web", "delayed", "delayedWeb", "partialWeb", "lateWeb", "clearedWeb", "deselected"] {
         let process = Process()
         let output = Pipe()
         process.standardOutput = output
@@ -23,11 +23,39 @@ import AppKit
         let data = output.fileHandleForReading.readDataToEndOfFile()
         let point = try JSONDecoder().decode(CGPoint.self, from: data)
         let reader = SelectionReader()
+        if mode == "privateWindow" || mode == "painted" {
+            try await Task.sleep(for: .milliseconds(300))
+            let left = CGPoint(x: point.x - 68, y: point.y)
+            let right = CGPoint(x: point.x + 68, y: point.y)
+            #expect(try await reader.read(pid: process.processIdentifier, point: right, dragStart: left,
+                                          manual: false, screen: frame) == nil)
+            if mode == "privateWindow" {
+                await #expect(throws: ScreenText.UnsharedWindow.self) {
+                    try await reader.read(pid: process.processIdentifier, point: right, dragStart: left,
+                                          manual: false, screen: frame, allowScreen: true)
+                }
+                let region = CGRect(x: left.x, y: left.y - 11, width: right.x - left.x, height: 22)
+                let existing = try await ScreenText.read(pid: process.processIdentifier, region: region,
+                                                         anchor: region, selection: "Meet me tomorrow")
+                #expect(existing == Passage("Meet me tomorrow"))
+                await #expect(throws: ScreenText.UnsharedWindow.self) {
+                    try await ScreenText.read(pid: process.processIdentifier, region: region, anchor: nil, selection: nil)
+                }
+                continue
+            }
+            let capture = try #require(try await reader.read(pid: process.processIdentifier, point: right, dragStart: left,
+                                                             manual: false, screen: frame, retryAt: .now + .milliseconds(145),
+                                                             allowScreen: true))
+            #expect(capture.passage.selection == "Meet me tomorrow")
+            #expect(capture.screenWords?.count == 3)
+            #expect(capture.bounds?.contains(point) == true)
+            continue
+        }
         let delayed = mode != "native" && mode != "web" && mode != "wrappedWeb" && !mode.hasPrefix("sentence")
         let deadline = ContinuousClock.now + .milliseconds(145)
         try await Task.sleep(for: .milliseconds(delayed ? 25 : 250))
-        let capture = await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame,
-                                        retryAt: delayed ? deadline : nil)
+        let capture = try await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame,
+                                            retryAt: delayed ? deadline : nil)
         if mode == "clearedWeb" {
             #expect(capture == nil)
             #expect(await !reader.unchanged())
@@ -43,7 +71,7 @@ import AppKit
             continue
         }
         if mode.hasPrefix("sentence") {
-            let source = try #require(capture?.passage.selection)
+            let source = try #require(capture?.passage.selection, "Missing selection in \(mode)")
             try #require(source == "The ship left port before the server opened port 443.")
             let first = (source as NSString).range(of: "port")
             let second = (source as NSString).range(of: "port", options: .backwards)
@@ -108,7 +136,7 @@ import AppKit
             continue
         }
         let whitespace = CGPoint(x: anchor.maxX + 120, y: anchor.midY)
-        let drag = await reader.read(pid: process.processIdentifier, point: whitespace, dragStart: point, manual: false, screen: frame)
+        let drag = try await reader.read(pid: process.processIdentifier, point: whitespace, dragStart: point, manual: false, screen: frame)
         #expect(drag?.passage == capture?.passage, "Trailing whitespace in \(mode)")
         #expect(drag?.bounds == anchor)
         #expect(await reader.unchanged())
@@ -125,13 +153,13 @@ import AppKit
                 #expect(await reader.unchanged())
             }
             let obsolete = Task {
-                await reader.read(pid: process.processIdentifier, point: whitespace, manual: false,
-                                  screen: frame, retryAt: .now + .milliseconds(200))
+                try await reader.read(pid: process.processIdentifier, point: whitespace, manual: false,
+                                      screen: frame, retryAt: .now + .milliseconds(200))
             }
             try await Task.sleep(for: .milliseconds(40))
             obsolete.cancel()
-            let latest = await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame)
-            #expect(await obsolete.value == nil)
+            let latest = try await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame)
+            #expect(try await obsolete.value == nil)
             #expect(latest?.passage == capture?.passage)
             #expect(await reader.unchanged())
         }
@@ -151,7 +179,7 @@ import AppKit
                 var samples = [Duration]()
                 for _ in 0..<20 {
                     let start = ContinuousClock.now
-                    let current = await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame)
+                    let current = try await reader.read(pid: process.processIdentifier, point: point, manual: false, screen: frame)
                     let passage = try #require(current?.passage)
                     #expect(passage == capture.passage)
                     #expect(await reader.unchanged())

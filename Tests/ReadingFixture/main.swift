@@ -1,6 +1,25 @@
 import AppKit
 import WebKit
 
+@MainActor final class PaintedMessage: NSView {
+    let text = "Meet me tomorrow" as NSString
+    let font = NSFont.systemFont(ofSize: 16)
+    var highlight: CGRect {
+        let size = text.size(withAttributes: [.font: font])
+        return CGRect(x: 162, y: 74, width: ceil(size.width), height: 22)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.white.setFill()
+        bounds.fill()
+        NSColor.systemGreen.withAlphaComponent(0.35).setFill()
+        NSBezierPath(roundedRect: highlight.insetBy(dx: -12, dy: -9), xRadius: 7, yRadius: 7).fill()
+        NSColor.systemTeal.withAlphaComponent(0.38).setFill()
+        highlight.fill()
+        text.draw(at: CGPoint(x: highlight.minX, y: highlight.minY + 1), withAttributes: [.font: font, .foregroundColor: NSColor.black])
+    }
+}
+
 @MainActor final class Fixture: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     let mode = CommandLine.arguments.dropFirst().first ?? "native"
     let window = NSWindow(contentRect: CGRect(x: 180, y: 200, width: 540, height: 180),
@@ -9,7 +28,13 @@ import WebKit
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         window.title = "划译 · 取词测试"
-        if mode == "web" || mode.hasSuffix("Web") {
+        if mode == "painted" || mode == "privateWindow" {
+            if mode == "privateWindow" { window.sharingType = .none }
+            let view = PaintedMessage(frame: window.contentView!.bounds)
+            window.contentView = view
+            window.makeKeyAndOrderFront(nil)
+            ready(window.convertToScreen(view.convert(view.highlight, to: nil)))
+        } else if mode == "web" || mode.hasSuffix("Web") {
             let view = WKWebView(frame: window.contentView!.bounds)
             view.navigationDelegate = self
             window.contentView = view

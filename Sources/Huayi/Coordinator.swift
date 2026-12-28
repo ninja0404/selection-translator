@@ -14,6 +14,7 @@ final class Coordinator {
     private var down: CGPoint?
     private var scrollOffset = CGPoint.zero
     private var readingSelection = false
+    private var notifiedUnshared = Set<pid_t>()
     private var attempt: Task<Void, Never>?
     private var validation: Task<Void, Never>?
     private var cache: [Passage: (String, ContinuousClock.Instant)] = [:]
@@ -143,8 +144,24 @@ final class Coordinator {
         attempt = Task {
             try? await Task.sleep(for: .milliseconds(25))
             guard isCurrent(pid, copied) else { return }
-            guard let capture = await reader.read(pid: pid, point: point, dragStart: origin,
-                                                  manual: manual, screen: screen, retryAt: deadline) else {
+            let result: Capture?
+            do {
+                result = try await reader.read(pid: pid, point: point, dragStart: origin, manual: manual,
+                                               screen: screen, retryAt: deadline, allowScreen: prefs.engine == .local && prefs.ocr)
+            } catch is ScreenText.UnsharedWindow {
+                guard isCurrent(pid, copied) else { return }
+                log.debug("selection: window not shared")
+                if notifiedUnshared.insert(pid).inserted || manual {
+                    message("无法读取选区，请检查原应用的屏幕共享设置", at: pointer)
+                }
+                return
+            } catch {
+                guard isCurrent(pid, copied) else { return }
+                log.debug("selection: screen highlight unavailable")
+                if manual { message(error.localizedDescription, at: pointer) }
+                return
+            }
+            guard let capture = result else {
                 if !Task.isCancelled { log.debug("selection: no text") }
                 if manual && !Task.isCancelled { message("没有读到可用选区", at: pointer) }
                 return
@@ -154,6 +171,15 @@ final class Coordinator {
             var passage = capture.passage
             guard TextPolicy.accepts(passage, manual: manual) else {
                 log.debug("selection: ignored by filter")
+                return
+            }
+            if let boxes = capture.screenWords {
+                guard prefs.engine == .local, prefs.ocr else { return }
+                await present(passage, rect: rect, pointer: pointer) { range in
+                    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                          let bounds = ScreenText.bounds(for: range, in: boxes) else { return nil }
+                    return Placement.flip(bounds, desktopTop: top)
+                }
                 return
             }
             watch(pid, copied: copied)

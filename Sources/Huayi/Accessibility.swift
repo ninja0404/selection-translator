@@ -5,6 +5,7 @@ import OSLog
 struct Capture: Sendable {
     let passage: Passage
     let bounds: CGRect?
+    var screenWords: [NSRange: CGRect]?
 }
 
 enum Access {
@@ -123,11 +124,11 @@ actor SelectionReader {
     }
 
     private enum Reading {
-        case selected(Capture), outside, empty, unavailable
+        case selected(Capture), outside, empty, unavailable, noTextInterface
     }
 
     func read(pid: pid_t, point: CGPoint, dragStart: CGPoint? = nil, manual: Bool, screen: CGRect,
-              retryAt: ContinuousClock.Instant? = nil) async -> Capture? {
+              retryAt: ContinuousClock.Instant? = nil, allowScreen: Bool = false) async throws -> Capture? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.12)
         func inspect() -> Reading? {
@@ -150,10 +151,16 @@ actor SelectionReader {
         case .selected(let capture): return capture
         case .outside: return nil
         case .empty where retryAt == nil: return nil
-        case .unavailable, .empty:
+        case .unavailable, .empty, .noTextInterface:
             Self.log.debug("selection: waiting for accessibility tree")
             do { try await Task.sleep(for: .milliseconds(retryAt == nil ? 75 : 160)) } catch { return nil }
-            guard case .selected(let capture) = inspect() else { return nil }
+            guard let settled = inspect() else { return nil }
+            if case .selected(let capture) = settled { return capture }
+            guard case .noTextInterface = reading, case .noTextInterface = settled,
+                  allowScreen, let dragStart, !Task.isCancelled else { return nil }
+            Self.log.debug("selection: checking screen highlight")
+            let capture = try await ScreenText.highlighted(pid: pid, start: dragStart, end: point, screen: screen)
+            if capture != nil { Self.log.debug("selection: verified screen highlight") }
             return capture
         }
     }
@@ -170,6 +177,7 @@ actor SelectionReader {
         }
         var nodes = [AXUIElement]()
         var pages = [AXUIElement]()
+        var hasTextInterface = false
         for start in [hit, anchor, focused].compactMap({ $0 }) {
             var current: AXUIElement? = start
             for _ in 0..<24 {
@@ -185,6 +193,9 @@ actor SelectionReader {
                     return nil
                 }
                 if role == "AXWebArea" { pages.append(node) }
+                if role == kAXTextAreaRole || role == kAXTextFieldRole || role == kAXComboBoxRole {
+                    hasTextInterface = true
+                }
                 nodes.append(node)
                 current = node.element(kAXParentAttribute)
             }
@@ -205,7 +216,9 @@ actor SelectionReader {
                 return nil
             }
             let mark = node.markerRange(kAXSelectedTextMarkerRangeAttribute)
-            let raw = (node.value(kAXSelectedTextAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let selected = node.value(kAXSelectedTextAttribute) as? String
+            if selected != nil || range != nil || mark != nil { hasTextInterface = true }
+            let raw = selected.flatMap { $0.isEmpty ? nil : $0 }
             let text = raw ?? range.flatMap { node.string(in: $0) } ?? mark.flatMap { node.value(kAXStringForTextMarkerRangeParameterizedAttribute, $0) as? String }
             guard let text, !text.isEmpty else { continue }
             guard text.utf16.count <= 1800, !TextPolicy.isSensitive(text) else {
@@ -266,6 +279,9 @@ actor SelectionReader {
         }
         if nodes.isEmpty { Self.log.debug("selection: no accessible element") }
         else { Self.log.debug("selection: empty range") }
+        if !hasTextInterface, pages.isEmpty, status == .success || status == .notImplemented || status == .noValue {
+            return .noTextInterface
+        }
         return hit == nil && (status == .notImplemented || status == .cannotComplete) ? .unavailable : .empty
     }
 

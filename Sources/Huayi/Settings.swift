@@ -160,8 +160,8 @@ struct Settings: View {
         let local = prefs.engine == .local
         let pending = local && prefs.wantsOCR && !prefs.screenAllowed
         let detail = !local ? "仅本地引擎可用，图片不会上传" :
-            (prefs.screenAllowed ? (prefs.ocr ? "录屏已授权 · 定位原词、补充上下文和识别图片" : "录屏已授权 · 识别已关闭") :
-                (pending ? "等待录屏授权" : "辅助定位原词、补充上下文和识别图片需录屏权限"))
+            (prefs.screenAllowed ? (prefs.ocr ? "录屏已授权 · 识别高亮选区和图片、补充上下文" : "录屏已授权 · 识别已关闭") :
+                (pending ? "等待录屏授权" : "识别高亮选区、图片和上下文需录屏权限"))
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 13) {
                 SettingsIcon(symbol: "text.viewfinder", color: .teal)

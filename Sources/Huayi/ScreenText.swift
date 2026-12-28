@@ -4,6 +4,10 @@ import ScreenCaptureKit
 import Vision
 
 enum ScreenText {
+    struct UnsharedWindow: LocalizedError {
+        var errorDescription: String? { "此窗口不允许屏幕识别" }
+    }
+
     struct Line {
         let candidate: VNRecognizedText
         let crop: CGRect
@@ -19,7 +23,14 @@ enum ScreenText {
     }
 
     static func read(pid: pid_t, region: CGRect, anchor: CGRect?, selection: String?) async throws -> Passage {
-        let lines = try await capture(pid: pid, region: region)
+        let lines: [Line]
+        do {
+            lines = try await capture(pid: pid, region: region)
+        } catch let failure as UnsharedWindow {
+            guard let selection, anchor != nil else { throw failure }
+            SelectionReader.log.debug("selection: window not shared, using accessible selection")
+            return Passage(selection)
+        }
         if let selection, let anchor {
             return augment(selection, at: anchor, lines: lines)
         }
@@ -28,6 +39,11 @@ enum ScreenText {
     }
 
     private static func capture(pid: pid_t, region: CGRect, level: VNRequestTextRecognitionLevel = .accurate) async throws -> [Line] {
+        let (image, crop) = try await snapshot(pid: pid, region: region)
+        return try recognize(image, crop: crop, level: level)
+    }
+
+    static func snapshot(pid: pid_t, region: CGRect) async throws -> (CGImage, CGRect) {
         try Task.checkCancellation()
         guard CGPreflightScreenCaptureAccess() else { throw TranslationError("请先允许划译录屏") }
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
@@ -39,6 +55,12 @@ enum ScreenText {
               }) else { throw TranslationError("未定位到目标窗口") }
         let crop = display.frame.intersection(region).intersection(window.frame).integral
         guard crop.width > 4 && crop.height > 4 else { throw TranslationError("请框选更大的文字区域") }
+        let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, window.windowID) as? [[String: Any]]
+        guard let info = windows?.first, info[kCGWindowOwnerPID as String] as? pid_t == pid,
+              let sharing = info[kCGWindowSharingState as String] as? UInt32 else {
+            throw TranslationError("无法核对目标窗口")
+        }
+        guard sharing != CGWindowSharingType.none.rawValue else { throw UnsharedWindow() }
         let filter = SCContentFilter(display: display, including: [window])
         let config = SCScreenshotConfiguration()
         config.sourceRect = crop.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
@@ -49,7 +71,7 @@ enum ScreenText {
         let shot = try await SCScreenshotManager.captureScreenshot(contentFilter: filter, configuration: config)
         guard let image = shot.sdrImage else { throw TranslationError("无法取得窗口图像") }
         try Task.checkCancellation()
-        return try recognize(image, crop: crop, level: level)
+        return (image, crop)
     }
 
     static func recognize(_ image: CGImage, crop: CGRect, level: VNRequestTextRecognitionLevel = .accurate) throws -> [Line] {
