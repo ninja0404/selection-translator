@@ -101,9 +101,31 @@ struct SettingsDetail: View {
     }
 
     @ViewBuilder private var access: some View {
-        Text("允许划译读取所选文字和附近的段落。普通网页划词无需录屏权限。")
-            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        if #available(macOS 27.3, *) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(prefs.accessScope.title, systemImage: prefs.trusted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .font(.headline).foregroundStyle(.primary, prefs.trusted ? Color.green : .orange)
+                Spacer()
+                Button("管理系统授权…", action: prefs.openAccess).buttonStyle(.link)
+            }
+            Group {
+                if prefs.engine == .router {
+                    Text("OpenRouter 只会处理你在「翻译引擎」中明确允许的应用选区和邻近文字。")
+                } else if prefs.accessScope == .all {
+                    Text("本地划词适用于所有支持读取选区的应用。要关闭个别应用，请将它加入「排除应用」。")
+                } else if #available(macOS 27.3, *) {
+                    Text("本地划词对所有已获授权的应用生效。可在系统设置中授权所有应用，也可在下方单独授权。")
+                } else {
+                    Text("在系统设置的「辅助功能」中允许划译读取选区和邻近文字。")
+                }
+            }.foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }.padding(15).settingsSurface()
+        if #available(macOS 27.3, *), prefs.accessScope != .all {
+            HStack {
+                Text("单个应用授权").font(.headline)
+                Spacer()
+                Button("选择应用…") { prefs.chooseApp(.access) }
+            }
             if let app = prefs.target {
                 HStack(spacing: 10) {
                     AppIcon(id: app.id)
@@ -119,17 +141,10 @@ struct SettingsDetail: View {
                     }
                 }.padding(14).settingsSurface()
                 if prefs.requestedAccess && !prefs.targetAllowed {
-                    Text("若授权后仍未生效，请在「管理授权」中移除旧的划译条目，再次允许读取选区。")
+                    Text("若授权后仍未生效，请在「管理系统授权」中移除旧的划译条目，再次允许读取选区。")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            HStack {
-                Button("管理授权…", action: prefs.openAccess).buttonStyle(.link)
-                Spacer()
-                Button("选择应用…") { prefs.chooseApp(.access) }
-            }
-        } else {
-            Button(prefs.trusted ? "管理授权…" : "前往授权…", action: prefs.openAccess)
         }
     }
 

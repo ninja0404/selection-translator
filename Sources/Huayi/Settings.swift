@@ -12,6 +12,16 @@ extension NSColor {
     }
 }
 
+extension Access.Scope {
+    var title: String {
+        switch self {
+        case .all: "所有应用已获授权"
+        case .limited: "部分应用已获授权"
+        case .none: "尚未授权读取选区"
+        }
+    }
+}
+
 enum SettingsPane: String, Identifiable {
     case engine = "翻译引擎"
     case access = "跨应用划词"
@@ -136,16 +146,14 @@ struct Settings: View {
         }
     }
 
-    @ViewBuilder private var access: some View {
-        if let target = prefs.target {
-            let excluded = prefs.excluded[target.id] != nil
-            let status = excluded ? "已排除" : (prefs.targetAllowed ? "已授权读取选区" : "尚未授权")
-            let needsAccess = !excluded && !prefs.targetAllowed
-            link(.access, detail: "\(target.name) · \(status)", value: needsAccess ? "去授权" : "管理", actionNeeded: needsAccess)
+    private var access: some View {
+        let detail: String
+        if prefs.trusted && prefs.engine == .router {
+            detail = prefs.cloudApps.isEmpty ? "请在「翻译引擎」中添加云端应用" : "仅限云端名单中的 \(prefs.cloudApps.count) 个应用"
         } else {
-            link(.access, detail: prefs.trusted ? "已授权读取选区" : "允许划译读取选区和邻近文字",
-                 value: prefs.trusted ? "管理" : "去授权", actionNeeded: !prefs.trusted)
+            detail = prefs.accessScope.title
         }
+        return link(.access, detail: detail, value: prefs.trusted ? "管理" : "去授权", actionNeeded: !prefs.trusted)
     }
 
     private var recognition: some View {

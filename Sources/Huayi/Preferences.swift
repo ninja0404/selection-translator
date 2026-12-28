@@ -14,7 +14,7 @@ final class Preferences: ObservableObject {
     @Published var cloudApps: [String: String] { didSet { defaults.set(cloudApps, forKey: "cloudApps"); onEdit() } }
     @Published var excluded: [String: String] { didSet { defaults.set(excluded, forKey: "excluded"); onEdit() } }
     @Published private(set) var hasKey: Bool
-    @Published private(set) var trusted = Access.allowed()
+    @Published private(set) var accessScope = Access.scope()
     @Published private(set) var target: AccessTarget?
     @Published private(set) var targetAllowed = false
     @Published private(set) var requestedAccess = false
@@ -32,16 +32,10 @@ final class Preferences: ObservableObject {
         wantsOCR = defaults.bool(forKey: "ocr")
         cloudApps = defaults.dictionary(forKey: "cloudApps") as? [String:String] ?? [:]
         excluded = defaults.dictionary(forKey: "excluded") as? [String:String] ?? [:]
-        if #available(macOS 27.3, *) {
-            let id = defaults.string(forKey: "accessTarget") ?? "com.google.Chrome"
-            if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
-                target = AccessTarget(id: id, name: app.deletingPathExtension().lastPathComponent)
-                refreshAccess()
-            }
-        }
     }
 
     var ready: Bool { engine == .local ? installed : hasKey }
+    var trusted: Bool { accessScope != .none }
     var setupIssue: String? {
         if !ready { return engine == .local ? "需要下载模型" : "需要配置密钥" }
         if !trusted { return "需要授权读取选区" }
@@ -61,12 +55,12 @@ final class Preferences: ObservableObject {
     }
 
     @discardableResult func refreshAccess() -> Bool {
-        let permitted = target.map { Access.allowed($0.id) } ?? false
-        let allowed = permitted || Access.allowed()
+        let scope = Access.scope()
+        let permitted = target.map { scope == .all || Access.allowed($0.id) } ?? false
         let screen = CGPreflightScreenCaptureAccess()
-        let changed = trusted != allowed || targetAllowed != permitted || screen != screenAllowed
+        let changed = accessScope != scope || targetAllowed != permitted || screen != screenAllowed
         if screen != screenAllowed { screenAllowed = screen }
-        if allowed != trusted { trusted = allowed }
+        if accessScope != scope { accessScope = scope }
         if targetAllowed != permitted { targetAllowed = permitted }
         if permitted && requestedAccess { requestedAccess = false }
         return changed
@@ -120,7 +114,7 @@ final class Preferences: ObservableObject {
     func cancelInstall() { download?.cancel() }
 
     enum AppChoice: String {
-        case access = "请求划词授权"
+        case access = "申请单独授权"
         case cloud = "允许发送文字"
         case exclude = "不在此应用翻译"
     }
@@ -147,7 +141,6 @@ final class Preferences: ObservableObject {
         }
         if forCloud { cloudApps[app.id] = app.name }
         if #available(macOS 27.3, *) {
-            defaults.set(app.id, forKey: "accessTarget")
             target = app
         }
         if !Access.allowed(app.id) {

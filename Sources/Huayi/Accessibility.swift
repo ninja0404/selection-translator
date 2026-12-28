@@ -8,6 +8,18 @@ struct Capture: Sendable {
 }
 
 enum Access {
+    enum Scope {
+        case none, limited, all
+    }
+
+    static func scope(check: (String?) -> Bool = { allowed($0) }) -> Scope {
+        if #available(macOS 27.3, *) {
+            if check(kAXTrustedCheckTargetAllApplications as String) { return .all }
+            return check(nil) ? .limited : .none
+        }
+        return check(nil) ? .all : .none
+    }
+
     static func allowed(_ bundleID: String? = nil, ask: Bool = false) -> Bool {
         var options: [String: Any] = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: ask]
         if #available(macOS 27.3, *), let bundleID {
